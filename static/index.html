@@ -461,7 +461,9 @@ function bindDt(el){const inp=$("input",el),btn=$(".dtbtn",el),clr=$(".dtx",el),
   label()}
 document.addEventListener("click",e=>{const path=e.composedPath();  // composedPath: the clicked node may already be re-rendered away
   const pm=$("#pmenu");if(pm&&!path.includes(pm)&&!path.includes(pm._a))closeMenu();
-  document.querySelectorAll(".dt .pop:not(.hide)").forEach(p=>{if(!path.includes(p.parentElement))p.classList.add("hide")})});
+  document.querySelectorAll(".dt .pop:not(.hide)").forEach(p=>{if(!path.includes(p.parentElement))p.classList.add("hide")});
+  // a click on an empty part of the page closes the details panel; cards, rows, controls, menus and windows keep it
+  if(sel&&!path.some(n=>n.matches?.("#detail,dialog,#pmenu,.card,[data-row],[data-pick],button,a,input,select,textarea,label,.tip")))(sel=null,render())});
 document.addEventListener("keydown",e=>{if(e.key=="Escape"&&document.activeElement?.closest?.(".tip")){e.preventDefault();return document.activeElement.blur()}
   if(e.key!="Escape"||$("#dlg").open||$("#ask").open)return;if($("#pmenu"))closeMenu();else if(sel){sel=null;render()}});
 $("#dlg").addEventListener("cancel",e=>{const open=document.querySelectorAll(".dt .pop:not(.hide)");if(open.length||$("#pmenu")){e.preventDefault();open.forEach(p=>p.classList.add("hide"));closeMenu()}});
@@ -805,7 +807,7 @@ function edit(x={}){const kind=x.kind||"task",lite=kind=="todo"&&!x.id?"hide":""
   [["type","type"],["price","price"],["currency","currency"],["payment_method","payment_method"]].forEach(([n,k])=>E(n).setAttribute("aria-label",t(k)));
   const setErr=(n,m)=>{const fl=E(n).closest(".fld");fl.classList.toggle("bad",!!m);$(".ferr",fl).textContent=m||""};
   const drawSoc=()=>{$("#soc").innerHTML=st.socials.map((r,i)=>`<div class="srow">${sel_("net"+i,withVal(s.socials,r.net),r.net)}<input name="h${i}" value="${esc(r.handle)}"><button type="button" data-rm="${i}">×</button></div>`).join("");
-    $("#soc").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{sync();st.socials.splice(+b.dataset.rm,1);drawSoc()})};
+    $("#soc").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{sync();st.socials.splice(+b.dataset.rm,1);st.dirty=true;drawSoc()})};
   const sync=()=>st.socials=st.socials.map((_,i)=>({net:E("net"+i).value,handle:E("h"+i).value}));
   const thumbs=()=>{$("#th").innerHTML=st.photos.map((p,i)=>`<span class="th"><img src="${purl(p)}" alt=""><button type="button" data-rp="${i}" title="${t("remove")}">×</button></span>`).join("");
     $("#th").querySelectorAll("[data-rp]").forEach(b=>b.onclick=()=>{const [p]=st.photos.splice(+b.dataset.rp,1);if(st.fresh.delete(p))dropFresh(p);thumbs()})};
@@ -815,7 +817,7 @@ function edit(x={}){const kind=x.kind||"task",lite=kind=="todo"&&!x.id?"hide":""
   f.onclick=e=>{const g=e.target.closest("[data-go]");if(!g||st.dirty&&!confirm(t("confirm_leave_task")))return;$("#dlg").close();goSetting(...g.dataset.go.split(":"))};
   const showEmo=()=>{const v=E("emoji").value;$("#pickemo").innerHTML=v?esc(v):SMILE;$("#pickemo").classList.toggle("empty",!v)};
   if(s.emoji){showEmo();$("#pickemo").onclick=()=>emojiMenu($("#pickemo"),E("emoji").value,v=>{E("emoji").value=v;st.dirty=true;showEmo()})}
-  $("#pickp").onclick=()=>prioMenu($("#pickp"),E("priority").value,p=>{E("priority").value=p;showP()});showP();
+  $("#pickp").onclick=()=>prioMenu($("#pickp"),E("priority").value,p=>{E("priority").value=p;st.dirty=true;showP()});showP();
   drawSoc();thumbs();f.querySelectorAll(".dt").forEach(bindDt);
   $("#addsoc").onclick=()=>{sync();st.socials.push({net:s.socials[0]||"",handle:""});drawSoc()};
   E("paid").onchange=()=>{$("#pbox").classList.toggle("hide",!E("paid").checked);showAuto()};
@@ -831,6 +833,10 @@ function edit(x={}){const kind=x.kind||"task",lite=kind=="todo"&&!x.id?"hide":""
     st.up=st.up.then(async()=>{for(const file of fs){try{const p=(await api("POST","/api/upload",file,{"X-Filename":encodeURIComponent(file.name)})).path;st.photos.push(p);st.fresh.add(p)}
       catch(er){$("#perr").textContent=`${t("err_upload")}: ${file.name} (${er.message})`}}thumbs()})};
   $("#cx").onclick=()=>$("#dlg").close();
+  // a click on the dark area around the window closes it like Cancel, after asking if something was changed; a press that started inside (selecting text) doesn't count
+  const out=e=>{const d=$("#dlg"),r=d.getBoundingClientRect();return e.target==d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};let downOut=false;
+  $("#dlg").onpointerdown=e=>downOut=out(e);
+  $("#dlg").onclick=e=>{if(downOut&&out(e)&&(!st.dirty||confirm(t("confirm_leave_task"))))$("#dlg").close()};
   $("#dlg").onclose=()=>{if(!st.saved)st.fresh.forEach(dropFresh)};  // cancelled: don't leave this session's uploads behind
   f.onsubmit=async e=>{e.preventDefault();sync();let bad=null;
     const need=(n,ok,k)=>{if(!ok){setErr(n,t(k));bad??=n}};

@@ -1,4 +1,8 @@
 # Changelog
+## v3.4.1
+- Clicking the dark area around the task window closes it, like Cancel. If something was changed, it asks first. Pressing inside the window and letting go outside (selecting text) doesn't close it.
+- Changing the priority or removing a social media row in the task window now counts as a change, so leaving asks first.
+- Clicking an empty part of the page closes the details panel. Clicking a card or row still switches to it, and buttons, fields, menus and info icons leave it open.
 ## v3.4.0
 - Every shortcut can now be changed in Settings > Shortcuts, including moving a todo or row up and down, crossing out a todo, and adding a tag. Help texts show your own keys.
 - Info icons across the app: each Board column, the Queue and Projects page filters, the Projects page, the details panel, and most fields in the task window. Click one to keep it open; most end with a link that jumps to the setting behind it. Escape closes it.
