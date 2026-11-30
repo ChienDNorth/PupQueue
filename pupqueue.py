@@ -5,15 +5,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION, AUTHOR, YEAR = "2.3.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "3.4.2", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at"]  # snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort"]  # snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
+PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
+DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
 PRIORITIES = ["Critical", "High", "Medium", "Low", "Lowest"]  # fixed, highest first; the icon shows one bar per level
 TITLE_PARTS = ["type", "social", "title", "price", "paid"]
 DEFAULT_SETTINGS = {
@@ -25,13 +27,20 @@ DEFAULT_SETTINGS = {
     "theme": "auto",  # auto = follow the system, or light / dark
     "default_due_time": "00:00",  # time of day filled in when a due date is picked
     "title_order": list(TITLE_PARTS),  # parts of the displayed title, in order
-    "shortcuts": {"save_task": "Shift+Enter", "finish_field": "Enter"},  # keys in the task window, written like the page records them
+    "shortcuts": {"save_task": "Shift+Enter", "finish_field": "Enter", "move_up": "Alt+ArrowUp", "move_down": "Alt+ArrowDown", "cross_out": "X", "add_tag": ","},  # written like the page records them
     "completed_limit": 10,  # how many of the latest completed tasks the board shows
     "ready_priorities": ["Critical", "High", "Medium"],  # new tasks with these priorities start in Ready, the rest in Waitlist
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
     "animations": True,  # off = the page shows no animations (the Mark done countdown bar still runs)
     "payment_methods": ["Wechat", "Alipay", "Paypal", "Stripe", "Zelle", "Venmo", "Vgen"],
     "payment_icons": {},  # method -> small image as a data URL; a method without one shows a letter badge
+    "agile": False,  # on = projects, tasks and todos are called initiatives, epics and stories
+    "todos_on_board": False,
+    "delete_children": "ask",
+    "kind_colors": {"project": "#8b5cf6", "task": "#3b82f6", "todo": "#22a06b"},  # colour of the round type icon before each title
+    "emoji": False,  # on = each item can show an emoji before its title
+    "todo_done_last": True,  # done and crossed-out todos move to the bottom of their list
+    "project_order": "due",  # Projects page: priority first, then "due" date or the dragged order ("priority"); "hand" = the dragged order only
 }
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
 FINISHED_DIR = "finished_task_photos"  # inside the photos folder
@@ -49,8 +58,8 @@ EMAIL_RE = re.compile(rf"{_ATOM}(?:\.{_ATOM})*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{{0,
 
 
 def parse_duration(text):
-    """'70min'->70, '0.5h'->30, '1d2h'->1560, '1h30'->90; a bare number means minutes. '' -> ''."""
-    text = re.sub(r"[\s,]", "", str(text).lower())
+    """'70min'->70, '0.5h'->30, '1d2h'->1560, '1h30'->90, '1min30'->1; a bare number means minutes. '' -> ''."""
+    text = re.sub(r"[\s,]", "", "" if text is None else str(text).lower())
     if not text:
         return ""
     toks = re.findall(r"(\d+(?:\.\d+)?)([^\d.]*)", text)
@@ -61,10 +70,13 @@ def parse_duration(text):
         if u in UNITS:
             total += float(n) * UNITS[u]
         elif u == "" and i == len(toks) - 1:
-            total += float(n)  # unit omitted -> minutes
+            if not (i and UNITS[toks[i - 1][1]] == 1):  # after minutes it would be seconds, which aren't kept: '1min30' -> 1
+                total += float(n)  # unit omitted -> minutes
         else:
             raise ValueError("invalid_estimate")
-    return round(total)
+    if not math.isfinite(total):  # hundreds of digits overflow to inf
+        raise ValueError("invalid_estimate")
+    return math.floor(total + 0.5)  # round half up: round() would give 0.5 -> 0 but 1.5 -> 2
 
 
 def format_duration(minutes):
@@ -136,8 +148,10 @@ def organize_photos(t):
         if src.parent != folder or not re.fullmatch(re.escape(stem) + r"(_\d+)?", src.stem):
             folder.mkdir(parents=True, exist_ok=True)
             dst = free_path(folder, stem, src.suffix)
-            src.rename(dst)
-            src = dst
+            try:
+                src = src.rename(dst)
+            except OSError:  # open in another program (Windows): keep the old name, a later save tidies it
+                pass
         kept.append(src)
     t["photos"] = ";".join(photo_rel(p) for p in kept)
 
@@ -217,6 +231,12 @@ def clean_settings(s):
     out["ready_priorities"] = [p for p in PRIORITIES if p in v]
     need(type(out["paid_ready"]) is bool, "invalid_paid_ready")
     need(type(out["animations"]) is bool, "invalid_animations")
+    need(all(type(out[k]) is bool for k in ("agile", "todos_on_board", "emoji", "todo_done_last")), "invalid_bool")
+    v = out["kind_colors"]
+    need(isinstance(v, dict) and set(v) <= set(PARENT_KIND) and all(isinstance(x, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", x) for x in v.values()), "invalid_color")
+    out["kind_colors"] = {**DEFAULT_SETTINGS["kind_colors"], **{k: x.lower() for k, x in v.items()}}
+    need(out["delete_children"] in DELETE_CHILDREN, "invalid_delete_children")
+    need(out["project_order"] in ("due", "priority", "hand"), "invalid_project_order")
     v = out["payment_icons"]
     need(isinstance(v, dict) and all(isinstance(x, str) and len(x) <= ICON_MAX and ICON_RE.fullmatch(x) for x in v.values()), "invalid_icon")
     out["payment_icons"] = {k: x for k, x in v.items() if k in out["payment_methods"]}  # a removed method takes its icon with it
@@ -252,19 +272,32 @@ def load_tasks():
         if p.exists():
             with p.open(newline="", encoding="utf-8-sig") as f:
                 tasks += [{k: row.get(k) or "" for k in FIELDS} for row in csv.DictReader(f)]
+    for t in tasks:
+        t["kind"] = t["kind"] or "task"  # rows from before v3.0 are tasks
+        if t["status"] == "Completed" and not t["completed_at"]:
+            t["completed_at"] = t["created"]  # finished before v2.3, when the date wasn't kept: created is the best guess
     return tasks
+
+
+def ensure_writable():
+    """Raise before changing anything if a task file is locked (Windows locks a csv while Excel or a sync tool has it open)."""
+    for name in ("active.csv", "completed.csv"):
+        if (RECORDS / name).exists():
+            (RECORDS / name).open("r+b").close()
 
 
 def save_tasks(tasks):
     # Limitation: one file per kind, no size rollover; add active_2.csv splitting if files grow huge
     RECORDS.mkdir(parents=True, exist_ok=True)
-    for name, done in (("active.csv", False), ("completed.csv", True)):
-        tmp = RECORDS / (name + ".tmp")
-        with tmp.open("w", newline="", encoding="utf-8-sig") as f:
+    names = (("active.csv", False), ("completed.csv", True))
+    for name, done in names:
+        with (RECORDS / (name + ".tmp")).open("w", newline="", encoding="utf-8-sig") as f:
             w = csv.DictWriter(f, FIELDS, extrasaction="ignore")
             w.writeheader()
             w.writerows(t for t in tasks if (t["status"] == "Completed") == done)
-        tmp.replace(RECORDS / name)  # atomic: a crash never leaves a half-written csv
+    ensure_writable()  # replacing only one file would drop a task that moved between them
+    for name, _ in names:
+        (RECORDS / (name + ".tmp")).replace(RECORDS / name)  # atomic: a crash never leaves a half-written csv
 
 
 def clean_task(data, old=None):
@@ -272,10 +305,13 @@ def clean_task(data, old=None):
     t.update(old or {})
     for k in FIELDS:
         if k in data:
-            t[k] = data[k] if isinstance(data[k], str) else json.dumps(data[k], ensure_ascii=False) \
+            t[k] = "" if data[k] is None else data[k] if isinstance(data[k], str) else json.dumps(data[k], ensure_ascii=False) \
                 if k == "client_socials" else str(data[k])
     if not t["title"].strip():
         raise ValueError("title_required")
+    t["kind"] = t["kind"] or "task"
+    if t["kind"] not in PARENT_KIND or old and t["kind"] != old["kind"]:  # an item can't change kind: its children would break
+        raise ValueError("invalid_kind")
     if t["status"] not in STATUSES:  # a new task with no status chosen: its priority decides
         s = load_settings()
         t["status"] = "Ready" if (t["priority"] or s["default_priority"]) in s["ready_priorities"] else "Waitlist"
@@ -297,8 +333,11 @@ def clean_task(data, old=None):
         raise ValueError("invalid_currency")
     t["paid"] = "1" if str(t["paid"]) in ("1", "true", "True") else ""
     t["payment_method"] = t["payment_method"].strip()[:40] if t["paid"] else ""
+    t["crossed"] = "1" if str(t["crossed"]) in ("1", "true", "True") else ""
+    t["emoji"] = t["emoji"].strip()[:16]  # room for one emoji built from several characters (skin tone, joined emoji)
     if not t["id"]:
         t["id"], t["created"] = uuid.uuid4().hex[:8], datetime.now().isoformat(timespec="minutes")
+        t["sort"] = str(int(datetime.now().timestamp() * 1000))  # new items go to the end; reorder() numbers from 0
     return t
 
 
@@ -306,6 +345,9 @@ def upsert(data):
     tasks = load_tasks()
     old = next((t for t in tasks if t["id"] == data.get("id")), None)
     new = clean_task(data, old)
+    ensure_writable()  # before photos get renamed, so a locked file can't leave them out of step with the csv
+    if new["parent"] and not any(t["id"] == new["parent"] and t["kind"] == PARENT_KIND[new["kind"]] for t in tasks):
+        raise ValueError("invalid_parent")
     if (new["paid"] and not (old and old["paid"]) and new["status"] == "Waitlist" and "status" not in data
             and not new["snoozed_from"] and load_settings()["paid_ready"]):  # Waitlist picked by hand, or a snooze, still wins
         new["status"] = "Ready"
@@ -317,29 +359,63 @@ def upsert(data):
     elif "status" in data and new["snoozed_from"]:  # moved by hand while snoozed: that ends the snooze
         new["snoozed_until"] = new["snoozed_from"] = ""
     if new["status"] != "Completed":
-        new["completed_at"] = ""
+        new["completed_at"] = new["crossed"] = ""  # crossed out = finished as dropped; reopening clears it
     elif not old or old["status"] != "Completed":
         new["completed_at"] = datetime.now().isoformat(timespec="minutes")
     for rel in set(photo_list(old)) - set(photo_list(new)):  # photos removed from the task
         discard_photo(rel)
     organize_photos(new)
     tasks = [t for t in tasks if t["id"] != new["id"]] + [new]
+    if not old or old["status"] != new["status"] or old["parent"] != new["parent"]:  # dragged under a new parent counts too
+        pull_parents(tasks, new)
     save_tasks(tasks)
     return new
 
 
-def delete_task(tid):
+def pull_parents(tasks, child):
+    """A child moved to Ready or WIP takes its parent (and that one's parent) along. Parents never move back, and a finished child moves nothing."""
+    rank = {"Waitlist": 0, "Ready": 1, "WIP": 2, "Completed": 3}
+    while child["status"] in ("Ready", "WIP"):
+        p = next((t for t in tasks if child["parent"] and t["id"] == child["parent"]), None)
+        if not p or rank[p["status"]] >= rank[child["status"]]:
+            return
+        p["status"], p["snoozed_until"], p["snoozed_from"] = child["status"], "", ""  # like a move by hand, this ends a snooze
+        child = p
+
+
+def reorder(ids):
+    """Hand-made order (dragged todos): each listed item gets its position as its sort key."""
+    if not isinstance(ids, list) or len(ids) > 1000 or not all(isinstance(i, str) for i in ids):
+        raise ValueError("invalid_order")
+    pos = {i: n for n, i in enumerate(ids)}
     tasks = load_tasks()
-    gone = next((t for t in tasks if t["id"] == tid), None)
-    for rel in photo_list(gone):  # finished or not, a deleted task takes its photos with it
-        discard_photo(rel)
-    save_tasks([t for t in tasks if t["id"] != tid])
+    for t in tasks:
+        if t["id"] in pos:
+            t["sort"] = str(pos[t["id"]])
+    save_tasks(tasks)
+
+
+def delete_task(tid, children="keep"):
+    """children="delete" also deletes everything inside the item; "keep" leaves its direct children without a parent."""
+    ensure_writable()  # before any photo is deleted
+    tasks, ids = load_tasks(), {tid}
+    while children == "delete" and (more := {t["id"] for t in tasks if t["parent"] in ids} - ids):
+        ids |= more
+    for t in tasks:
+        if t["id"] in ids:
+            for rel in photo_list(t):  # finished or not, a deleted task takes its photos with it
+                discard_photo(rel)
+        elif t["parent"] in ids:
+            t["parent"] = ""
+    save_tasks([t for t in tasks if t["id"] not in ids])
 
 
 def wake_snoozed():
     """Tasks whose snooze has ended go back to the status they had before it."""
     tasks, now = load_tasks(), datetime.now().isoformat(timespec="minutes")  # snoozed_until is local time, like now()
     woke = [t for t in tasks if t["snoozed_from"] and t["snoozed_until"] <= now]
+    if woke:
+        ensure_writable()  # before photos move back to the finished folder
     for t in woke:
         t["status"], t["snoozed_from"], t["snoozed_until"] = t["snoozed_from"], "", ""
         if t["status"] == "Completed":
@@ -368,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _body(self):
-        return self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        return self.rfile.read(max(0, int(self.headers.get("Content-Length", 0))))  # read(-1) waits for EOF, freezing every save behind DATA_LOCK
 
     def _file(self, path, ctype=None):
         if path.is_file():
@@ -376,7 +452,24 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "not found"})
 
+    def _trusted(self):
+        """Refuse other websites: a foreign Host is DNS rebinding (reading our data), a foreign Origin a cross-site write."""
+        own = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in own and (origin is None or origin.removeprefix("http://") in own)
+
+    def _guard(self, handle):
+        if not self._trusted():
+            return self._send(403, {"error": "forbidden"})
+        try:
+            handle()
+        except OSError:  # a task file locked by another program: say so instead of dropping the connection
+            self._send(500, {"error": "file_locked"})
+
     def do_GET(self):
+        self._guard(self._get)
+
+    def _get(self):
         p = self.path.split("?")[0]
         if p == "/":
             self._file(ROOT / "static" / "index.html", "text/html")
@@ -385,10 +478,10 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/state":
             with DATA_LOCK:  # build under the lock, send outside it so a slow browser can't stall saves
                 wake_snoozed()
+                fin = finished_photos()
                 state = {"tasks": [view(t) for t in load_tasks()], "settings": load_settings(),
                          "statuses": STATUSES, "version": VERSION, "settings_file": str(SETTINGS_FILE.resolve()),
-                         "finished_photos": {"count": len(finished_photos()),
-                                             "bytes": sum(f.stat().st_size for f in finished_photos())}, "author": AUTHOR, "year": YEAR,
+                         "finished_photos": {"count": len(fin), "bytes": sum(f.stat().st_size for f in fin)}, "author": AUTHOR, "year": YEAR,
                          "languages": {f.stem: json.loads(f.read_text(encoding="utf-8"))["name"]
                                        for f in sorted((ROOT / "locales").glob("*.json"))}}
             self._send(200, state)
@@ -401,23 +494,29 @@ class Handler(BaseHTTPRequestHandler):
         elif m := re.fullmatch(r"/locales/([a-z\-]+)\.json", p):
             self._file(ROOT / "locales" / f"{m[1]}.json", "application/json")
         elif p.startswith("/photos/"):
-            f = photo_file("photos/" + unquote(p[8:]))  # resolves inside photos/ only: blocks path traversal
-            self._file(f) if f else self._send(404, {"error": "not found"})
+            with DATA_LOCK:  # a save renaming this photo waits for the read (Windows can't rename an open file)
+                f = photo_file("photos/" + unquote(p[8:]))  # resolves inside photos/ only: blocks path traversal
+                data = f.read_bytes() if f else None
+            self._send(200, data, mimetypes.guess_type(f.name)[0] or "application/octet-stream") if f else self._send(404, {"error": "not found"})
         else:
             self._send(404, {"error": "not found"})
 
     def do_POST(self):
         with DATA_LOCK:
-            self._post()
+            self._guard(self._post)
 
     def do_DELETE(self):
         with DATA_LOCK:
-            self._delete()
+            self._guard(self._delete)
 
     def _post(self):
         try:
             if self.path == "/api/tasks":
                 self._send(200, view(upsert(json.loads(self._body()))))
+            elif self.path == "/api/tasks/order":
+                body = json.loads(self._body())
+                reorder(body.get("ids") if isinstance(body, dict) else None)
+                self._send(200, {"ok": True})
             elif self.path == "/api/settings":
                 body = json.loads(self._body())
                 if not isinstance(body, dict):
@@ -450,8 +549,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": str(e)})
 
     def _delete(self):
-        if m := re.fullmatch(r"/api/tasks/(\w+)", self.path):
-            delete_task(m[1])
+        if m := re.fullmatch(r"/api/tasks/(\w+)(\?children=(delete|keep))?", self.path):
+            delete_task(m[1], m[3] or "keep")
             self._send(200, {"ok": True})
         elif m := re.fullmatch(r"/api/photos/([^/]+)", self.path):
             delete_unsaved_photo(unquote(m[1]))
@@ -468,6 +567,7 @@ if __name__ == "__main__":
     ensure_settings_file()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # localhost only: no auth
+    port = srv.server_port  # port 0 means the system picked one
     print(f"PupQueue v{VERSION} running at http://127.0.0.1:{port}  (Ctrl+C to stop)")
     webbrowser.open(f"http://127.0.0.1:{port}")
     srv.serve_forever()

@@ -22,7 +22,10 @@ def test_duration():
     for h in range(300):  # whole hours and days convert up
         assert pq.parse_duration(f"{h}h") == h * 60 and pq.parse_duration(f"{h}d") == h * 1440
     assert pq.parse_duration("1.5h") == 90 and pq.parse_duration("0.25d") == 360 and pq.parse_duration("") == ""
-    for bad in ("abc", "5x", "h", "-5", "1.5.5", "1 h 2 x", "min5"):
+    assert [pq.parse_duration(x) for x in ("0.4", "0.5", "1.5", "2.5")] == [0, 1, 2, 3]  # halves round up, every time
+    for s, m in (("1min30", 1), ("1min20", 1), ("1m30", 1), ("1分30", 1), ("2h1min30", 121), ("1h30", 90), ("1d2", 1442)):
+        assert pq.parse_duration(s) == m, s  # a number after minutes would be seconds: left out
+    for bad in ("abc", "5x", "h", "-5", "1.5.5", "1 h 2 x", "min5", "9" * 400):
         try: pq.parse_duration(bad); assert False, bad
         except ValueError: pass
 
@@ -55,6 +58,11 @@ def test_storage_and_api():
     assert call("POST", "/api/tasks", {"title": "x", "client_email": "nope@x"})["error"] == "invalid_email"
     ok = call("POST", "/api/tasks", {"id": b["id"], "client_email": " me@example.com "})
     assert ok["client_email"] == "me@example.com"
+    ok = call("POST", "/api/tasks", {"id": b["id"], "client_email": None, "notes": None, "estimate": None})  # JSON null clears, never stores "None"
+    assert ok["client_email"] == ok["notes"] == ok["estimate"] == "" and ok["title"] == "Gift"
+    c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)  # a negative length must not hang the server
+    c.putrequest("POST", "/api/tasks"); c.putheader("Content-Length", "-1"); c.endheaders()
+    assert c.getresponse().status == 400
     # photos land in task_records/photos, even for a Chinese filename (sent percent-encoded)
     p = call("POST", "/api/upload", b"img", {"X-Filename": "%E5%9B%BE%E7%89%87.PNG"})["path"]
     assert p.startswith("task_records/photos/") and (pq.RECORDS.parent / p).read_bytes() == b"img"
@@ -108,7 +116,9 @@ def test_settings_file_and_import():
                       ({"shortcuts": {"save_task": "Enter"}}, "invalid_shortcuts")]:  # same keys as finish_field
         assert call("POST", "/api/settings", bad)["error"] == code, bad
     # a partial shortcuts value keeps the other shortcut
-    assert call("POST", "/api/settings", {"shortcuts": {"save_task": "Ctrl+S"}})["shortcuts"] == {"save_task": "Ctrl+S", "finish_field": "Enter"}
+    assert call("POST", "/api/settings", {"shortcuts": {"save_task": "Ctrl+S"}})["shortcuts"] == {**pq.DEFAULT_SETTINGS["shortcuts"], "save_task": "Ctrl+S"}
+    assert call("POST", "/api/settings", {"shortcuts": {"cross_out": "Ctrl+X"}})["shortcuts"]["cross_out"] == "Ctrl+X"
+    assert call("POST", "/api/settings", {"shortcuts": {"add_tag": "Alt+ArrowUp"}})["error"] == "invalid_shortcuts"  # same keys as move_up
     assert call("POST", "/api/settings", {"title_order": ["paid", "title", "type"], "default_priority": "Low"})["title_order"] == ["paid", "title", "type"]
     # importing a preset file: partial files are merged, unknown keys are reported and ignored
     before = saved()
@@ -327,6 +337,11 @@ def test_start_status_payment_and_completed_time():
     stamp = t["completed_at"]
     assert stamp and pq.upsert({"id": t["id"], "notes": "x"})["completed_at"] == stamp
     assert pq.upsert({"id": t["id"], "status": "WIP"})["completed_at"] == ""
+    # a finished row from before completed_at existed reads its created date as the finish date
+    old = pq.upsert({"id": t["id"], "status": "Completed"})
+    tasks = pq.load_tasks(); next(x for x in tasks if x["id"] == old["id"])["completed_at"] = ""; pq.save_tasks(tasks)
+    assert next(x for x in pq.load_tasks() if x["id"] == old["id"])["completed_at"] == old["created"]
+    pq.upsert({"id": t["id"], "status": "WIP"})
     # settings: limits, priorities and icons are validated; an icon of a removed method is dropped
     for bad, code in [({"completed_limit": 0}, "invalid_completed_limit"), ({"completed_limit": "10"}, "invalid_completed_limit"),
                       ({"completed_limit": True}, "invalid_completed_limit"), ({"ready_priorities": ["Urgent"]}, "invalid_priority"),
@@ -341,3 +356,108 @@ def test_start_status_payment_and_completed_time():
     names = [f"M{i}" for i in range(pq.LIST_MAX)]
     data = json.dumps({**pq.load_settings(), "payment_methods": names, "payment_icons": dict.fromkeys(names, big)}).encode()
     assert len(data) <= pq.SETTINGS_FILE_MAX and len(pq.import_settings(json.loads(data))["applied"]) > 0
+
+def test_projects_tasks_todos():
+    _sandbox()
+    assert pq.upsert({"title": "old"})["kind"] == "task"  # no kind given: a task, like rows from before v3.0
+    p = pq.upsert({"title": "P", "kind": "project", "status": "Waitlist"})
+    t = pq.upsert({"title": "T", "kind": "task", "parent": p["id"], "status": "Waitlist"})
+    d = pq.upsert({"title": "D", "kind": "todo", "parent": t["id"], "status": "Waitlist"})
+    for bad, code in [({"title": "x", "kind": "epic"}, "invalid_kind"), ({"title": "x", "kind": "todo", "parent": p["id"]}, "invalid_parent"),
+                      ({"title": "x", "kind": "task", "parent": "nope"}, "invalid_parent"), ({"id": t["id"], "kind": "project"}, "invalid_kind")]:
+        try: pq.upsert(bad); assert False, bad
+        except ValueError as e: assert str(e) == code, (bad, e)
+    status = lambda x: next(r["status"] for r in pq.load_tasks() if r["id"] == x["id"])
+    # a todo moved to Ready pulls its task and the task's project along; WIP too
+    pq.upsert({"id": d["id"], "status": "Ready"})
+    assert (status(t), status(p)) == ("Ready", "Ready")
+    pq.upsert({"id": d["id"], "status": "WIP"})
+    assert (status(t), status(p)) == ("WIP", "WIP")
+    # parents never move back, and finishing a child doesn't finish the parent
+    pq.upsert({"id": d["id"], "status": "Ready"})
+    pq.upsert({"id": d["id"], "status": "Completed"})
+    assert (status(t), status(p)) == ("WIP", "WIP")
+    # a snoozed parent that gets pulled along is no longer snoozed
+    pq.upsert({"id": t["id"], "snoozed_until": "2999-01-01T00:00"})
+    pq.upsert({"id": d["id"], "status": "WIP"})
+    assert next((r["status"], r["snoozed_until"]) for r in pq.load_tasks() if r["id"] == t["id"]) == ("WIP", "")
+    # deleting: "keep" detaches the direct children, "delete" removes everything inside
+    pq.delete_task(p["id"], "keep")
+    assert next(r["parent"] for r in pq.load_tasks() if r["id"] == t["id"]) == "" and status(d) == "WIP"
+    pq.delete_task(t["id"], "delete")
+    assert [r["title"] for r in pq.load_tasks()] == ["old"]
+    try: pq.save_settings({**pq.load_settings(), "delete_children": "maybe"}); assert False
+    except ValueError as e: assert str(e) == "invalid_delete_children"
+    # type icon colours and the emoji setting are validated; an item's emoji is trimmed and kept
+    s = pq.save_settings({**pq.load_settings(), "kind_colors": {"task": "#ABCDEF"}, "emoji": True})
+    assert s["kind_colors"] == {**pq.DEFAULT_SETTINGS["kind_colors"], "task": "#abcdef"} and s["emoji"] is True
+    assert pq.DEFAULT_SETTINGS["project_order"] == "due"  # Projects page keeps its old order (priority, then due date) until changed
+    for bad, code in [({"kind_colors": {"task": "red"}}, "invalid_color"), ({"kind_colors": {"epic": "#000000"}}, "invalid_color"), ({"emoji": "yes"}, "invalid_bool"), ({"project_order": "random"}, "invalid_project_order")]:
+        try: pq.save_settings({**pq.load_settings(), **bad}); assert False, bad
+        except ValueError as e: assert str(e) == code, (bad, e)
+    e = pq.upsert({"title": "E", "emoji": " 🐶 "})
+    assert next(r["emoji"] for r in pq.load_tasks() if r["id"] == e["id"]) == "🐶"
+    # a crossed-out todo is finished; reopening it clears the cross
+    x = pq.upsert({"title": "X", "kind": "todo", "status": "Completed", "crossed": True})
+    assert (x["status"], x["crossed"]) == ("Completed", "1")
+    x = pq.upsert({"id": x["id"], "status": "Waitlist"})
+    assert (x["status"], x["crossed"]) == ("Waitlist", "")
+    # new items sort after older ones; reorder() sets a hand-made order and checks its input
+    a, b = pq.upsert({"title": "A", "kind": "todo"}), pq.upsert({"title": "B", "kind": "todo"})
+    assert int(a["sort"]) <= int(b["sort"])
+    pq.reorder([b["id"], a["id"]])
+    assert [r["sort"] for r in pq.load_tasks() if r["id"] in (b["id"], a["id"])] == ["1", "0"]
+    for bad in (None, "x", [1]):
+        try: pq.reorder(bad); assert False, bad
+        except ValueError as e: assert str(e) == "invalid_order"
+    assert pq.load_settings()["todo_done_last"] is True
+    # a new child that starts in Ready takes its Waitlist parent along
+    w = pq.upsert({"title": "W", "kind": "task", "status": "Waitlist"})
+    pq.upsert({"title": "R", "kind": "todo", "parent": w["id"], "status": "Ready"})
+    assert next(r["status"] for r in pq.load_tasks() if r["id"] == w["id"]) == "Ready"
+    # dragging a Ready child under a Waitlist parent takes that parent along too
+    w2, r2 = pq.upsert({"title": "W2", "kind": "task", "status": "Waitlist"}), pq.upsert({"title": "R2", "kind": "todo", "status": "Ready"})
+    pq.upsert({"id": r2["id"], "parent": w2["id"]})
+    assert next(r["status"] for r in pq.load_tasks() if r["id"] == w2["id"]) == "Ready"
+
+def test_other_sites_refused_and_locked_files_lose_nothing():
+    import pathlib
+    tmp = _sandbox()
+    srv = pq.ThreadingHTTPServer(("127.0.0.1", 0), pq.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_port
+    def call(m, u, b=None, h={}):
+        c = http.client.HTTPConnection("127.0.0.1", port)
+        c.request(m, u, json.dumps(b).encode() if b is not None else None, {"Host": f"127.0.0.1:{port}", **h})
+        r = c.getresponse(); return r.status, json.loads(r.read() or b"{}")
+    # another website: a cross-site write, or DNS rebinding (its own name pointed at this computer) to read
+    assert call("POST", "/api/tasks", {"title": "planted"}, {"Origin": "https://evil.example", "Content-Type": "text/plain"}) == (403, {"error": "forbidden"})
+    assert call("GET", "/api/state", h={"Host": f"evil.example:{port}"})[0] == 403
+    assert call("POST", "/api/photos/clear-finished", h={"Origin": "null"})[0] == 403
+    assert pq.load_tasks() == []
+    # the app's own page still works, with either address
+    assert call("POST", "/api/tasks", {"title": "Mine", "status": "WIP"}, {"Origin": f"http://127.0.0.1:{port}"})[0] == 200
+    assert call("GET", "/api/state", h={"Host": f"localhost:{port}"})[0] == 200
+    t = pq.load_tasks()[0]
+    # completed.csv open in Excel (Windows locks it): the save is refused before anything changes, and the page is told why
+    real_open = pathlib.Path.open
+    def locked(self, mode="r", *a, **k):
+        if self.name == "completed.csv" and mode == "r+b": raise PermissionError(13, "in use")
+        return real_open(self, mode, *a, **k)
+    pq.save_tasks(pq.load_tasks())  # make sure completed.csv exists
+    pathlib.Path.open = locked
+    try:
+        assert call("POST", "/api/tasks", {"id": t["id"], "status": "Completed"}) == (500, {"error": "file_locked"})
+    finally:
+        pathlib.Path.open = real_open
+    assert [(r["title"], r["status"]) for r in pq.load_tasks()] == [("Mine", "WIP")]
+    # a photo held open by another program can't be renamed: it keeps its old name and stays on the task
+    t = pq.upsert({"id": t["id"], "photos": _upload(b"img")})
+    real_rename = pathlib.Path.rename
+    pathlib.Path.rename = lambda self, dst: (_ for _ in ()).throw(PermissionError(13, "in use"))
+    try:
+        done = pq.upsert({"id": t["id"], "status": "Completed"})
+    finally:
+        pathlib.Path.rename = real_rename
+    assert done["status"] == "Completed" and pq.photo_file(done["photos"]) and pq.photo_file(done["photos"]).read_bytes() == b"img"
+    srv.shutdown()
