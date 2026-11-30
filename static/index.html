@@ -76,6 +76,7 @@ img.picon{border-radius:.25em;object-fit:contain}
 .card.snoozed{opacity:.6}.card[draggable]{cursor:grab}
 .c-top{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem}
 .c-title{font-size:var(--fs-lg);font-weight:600;line-height:1.3;word-break:break-word}
+.c-top{flex-wrap:wrap}.c-top .c-title{flex:1 1 9rem;min-width:0}.c-top .acts-r{margin-left:auto}  /* a narrow card keeps the title readable: the buttons drop below it */
 .chips{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.45rem}
 .chip{display:inline-flex;align-items:center;gap:.25rem;border-radius:1rem;padding:.05rem .6rem;font-size:var(--fs-xs);font-weight:500;background:var(--accent-soft);color:var(--accent-text)}
 .chip.gray{background:none;border:1px solid var(--line);color:var(--muted)}
@@ -91,8 +92,7 @@ img.picon{border-radius:.25em;object-fit:contain}
 .c-thumbs .more{font-size:var(--fs-xs);color:var(--muted)}
 .c-foot{display:flex;gap:.35rem;align-items:center;margin-top:.65rem;padding-top:.5rem;border-top:1px solid var(--line)}
 .c-foot .sp{flex:1}
-.mdone{display:inline-flex;align-items:center;gap:.35rem}.mdone svg{width:1.15em;height:1.15em;flex:none}
-.mdone[aria-pressed=true]{border-color:#00873a;color:var(--ok-fg)}
+.ib.mdone svg{width:1.45rem;height:1.45rem}.sm.mdone{display:inline-flex;align-items:center;gap:.35rem}.sm.mdone svg{width:1.15em;height:1.15em;flex:none}.sm.mdone[aria-pressed=true]{border-color:#00873a;color:var(--ok-fg)}.mdone-sp{width:1.85rem;flex:none}.acts-r{display:flex;align-items:center;gap:.25rem;flex:none}
 /* mark-done countdown: a bar that shrinks to nothing; the negative delay keeps its place across re-renders */
 .cd{height:.25rem;margin-top:.5rem;border-radius:1rem;background:var(--line);overflow:hidden}
 .cd i{display:block;height:100%;background:#00873a;animation:cd linear forwards}
@@ -240,7 +240,7 @@ kbd{font:inherit;font-size:var(--fs-sm);padding:.05rem .45rem;border:1px solid v
 /* Projects page: one list, each row opens to show what is inside it */
 .ph{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}.ph h2{margin:0;font-size:var(--fs-xl)}.ph .sp{flex:1}
 .ptab{background:var(--card);border:1px solid var(--line);border-radius:.8rem;overflow-x:auto}
-.pr{display:grid;grid-template-columns:minmax(18rem,1fr) 7.5rem 7.5rem 9rem 5.5rem 5.5rem 6.5rem;gap:.8rem;align-items:center;min-width:62rem;padding:.5rem .9rem;border-top:1px solid var(--line);font-size:var(--fs-sm);cursor:pointer}
+.pr{display:grid;grid-template-columns:minmax(18rem,1fr) 7.5rem 7.5rem 9rem 5.5rem 5.5rem 6.5rem 2.2rem;gap:.8rem;align-items:center;min-width:65rem;padding:.5rem .9rem;border-top:1px solid var(--line);font-size:var(--fs-sm);cursor:pointer}
 .pr:hover{background:var(--accent-soft)}.pr.on{background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent)}
 .pr.top{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}.pr.top:hover,.pr.top.on{background:var(--accent-soft)}
 .pr.hd{border-top:0;cursor:default;background:none;font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
@@ -249,6 +249,7 @@ kbd{font:inherit;font-size:var(--fs-sm);padding:.05rem .45rem;border:1px solid v
 .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-md);font-weight:500}.pr.top .pn{font-weight:700}
 .pr.ctx{opacity:.55}.dok{outline:2px solid var(--accent);outline-offset:-2px}.pr.dbef{box-shadow:inset 0 3px var(--accent)}.pr.daft{box-shadow:inset 0 -3px var(--accent)}
 .psec.empty{display:none}.ptab.dragging .psec.empty{display:block}.pr.dbad{outline:2px dashed #d33;outline-offset:-2px;cursor:no-drop}
+.pr{position:relative}.pr>.cd{position:absolute;left:0;right:0;bottom:0;margin:0;border-radius:0}  /* the countdown runs along the row's bottom edge without moving the row */
 .pr.fin .pn{text-decoration:line-through;color:var(--muted)}
 .chev{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;padding:0;border:0;border-radius:.3rem;background:none;color:var(--muted);font-size:1.1rem;transition:transform .15s}
 .chev.open{transform:rotate(90deg)}button.chev:hover{background:var(--line);color:var(--fg)}
@@ -340,7 +341,7 @@ const kname=(k,pl)=>t(`kind_${k}${pl?"_pl":""}${S.settings.agile?"_agile":""}`);
 const kt=k=>t(k).replace(/\{(project|task|todo)(s?)\}/g,(_,k,pl)=>kname(k,pl)).replace(/\{key_(\w+)\}/g,(_,k)=>esc(keyName(S.settings.shortcuts[k]||"")));  // fills in the current names (agile or not) and keys
 const isLoose=x=>x.kind!="project"&&!T.some(p=>p.id==x.parent),looseItems=()=>T.filter(isLoose);  // tasks and todos with no parent
 const kidsOf=id=>T.filter(y=>y.parent==id),allKids=id=>kidsOf(id).flatMap(y=>[y,...allKids(y.id)]);
-const KICON={project:"M13 2 4 14h7l-1 8 9-12h-7z",task:"M5 12l5 5L20 7",todo:"M6 3h12v18l-6-4-6 4z"};
+const KICON={project:"M13 2 4 14h7l-1 8 9-12h-7z",task:"M17 3l4 4L7 21H3v-4z",todo:"M6 3h12v18l-6-4-6 4z"};
 const kicon=k=>`<span class="ki" style="background:${S.settings.kind_colors[k]}" title="${esc(kname(k))}" role="img" aria-label="${esc(kname(k))}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${KICON[k]}"/></svg></span>`;
 const SMILE=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20.5 12A8.5 8.5 0 1 1 12 3.5"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M19 2v5M16.5 4.5h5"/></svg>`;
 // the custom emoji before a title (setting off: hidden, but kept). btn = a button that opens the picker; inside other buttons only the emoji shows
@@ -480,7 +481,7 @@ const DONE_MS=7000,pending={};  // task id -> {start, timer} while a Mark done c
 const CHECK="M140 255L240 375L410 165";
 const doneIcon=on=>on?`<svg viewBox="0 0 550 550" aria-hidden="true"><circle cx="275" cy="275" r="275" fill="#00873a"/><path d="${CHECK}" fill="none" stroke="#fff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></svg>`
   :`<svg viewBox="0 0 550 550" aria-hidden="true" style="color:var(--accent)"><circle cx="275" cy="275" r="262" fill="none" stroke="currentColor" stroke-width="26"/><path d="${CHECK}" fill="none" stroke="currentColor" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/><path d="${CHECK}" fill="none" stroke="var(--card)" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const doneBtn=x=>{const p=pending[x.id];return x.status=="Completed"?"":`<button class="sm mdone" data-a="done" data-id="${x.id}" aria-pressed="${!!p}" title="${p?t("done_undo_hint"):""}">${doneIcon(p)}${t("mark_done")}</button>`};
+const doneBtn=(x,txt)=>{const p=pending[x.id];return x.status=="Completed"?"":`<button type="button" class="${txt?"sm":"ib"} mdone" data-a="done" data-id="${x.id}" aria-pressed="${!!p}" aria-label="${t("mark_done")}" title="${t(p?"done_undo_hint":"mark_done")}">${doneIcon(p)}${txt?t("mark_done"):""}</button>`};  // icon only; the label stays "Mark done" and aria-pressed tells whether the countdown runs
 const doneBar=x=>{const p=pending[x.id];return p?`<div class="cd"><i style="animation-duration:${DONE_MS}ms;animation-delay:-${Date.now()-p.start}ms"></i></div>`:""};
 const snoozeBtns=(x,cls="sm")=>`${snoozed(x)?`<button class="${cls}" data-a="unsnz" data-id="${x.id}">${t("cancel_snooze")}</button>`:""}<button class="${cls}" data-a="snz" data-id="${x.id}">${t("snooze")} ▾</button>`;
 const GRIP=`<span class="grip" aria-hidden="true"><svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 2h16M2 7h16M2 12h16"/></svg></span>`;  // only shows the row can be dragged
@@ -494,12 +495,12 @@ function card(x,board){const par=T.find(y=>y.id==x.parent),soc=safe(x.client_soc
   const facts=[["price",x.price&&`${esc(x.price)} ${esc(cur(x))}`],["estimate_short",esc(x.estimate)],["due_short",x.due&&esc(fmtDT(x.due))],["finished_at",x.status=="Completed"&&esc(fmtDT(x.completed_at))]].filter(f=>f[1]);
   const client=[x.client_name,x.client_email].filter(Boolean).map(esc).concat(soc?[soc]:[]).join(" · "),ph=photosOf(x);
   return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
-  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div>${pbadge(x)}</div>
+  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${doneBtn(x)}</div></div>
   <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
   ${facts.length?`<div class="facts">${facts.map(([k,v])=>`<div class="fact"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(p=>`<img src="${purl(p)}" alt="">`).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
-  <div class="c-foot">${doneBtn(x)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`}
+  <div class="c-foot">${doneBtn(x,1)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`}
 function render(){closeMenu();chrome();const m=$("#main");
   if(view=="settings"){sel=null;settings(m)}
   else if(view=="board"){const lim=S.settings.completed_limit,when=x=>x.completed_at;
@@ -511,7 +512,7 @@ function render(){closeMenu();chrome();const m=$("#main");
   else queue(m);
   detail();$("#foot").textContent=`${t("app")} · ${t("version")} ${S.version} · © ${S.year} ${S.author}`}
 $("#main").onclick=e=>{if(e.target.closest(".tip")&&!e.target.closest("[data-go]"))return;const eo=e.target.closest("[data-emo-of]");if(eo)return emoClick(eo);const tg=e.target.closest("[data-tog]");if(tg){const id=tg.dataset.tog;openT.has(id)?openT.delete(id):openT.add(id);localStorage.openT=JSON.stringify([...openT]);return render()}
-  const rw=e.target.closest("[data-row]");if(rw)return pick(rw.dataset.row);
+  const rw=e.target.closest("[data-row]");if(rw&&!e.target.closest("[data-a]"))return pick(rw.dataset.row);  // a button in the row does its own thing
   const ex=e.target.closest("[data-all]");if(ex){openT.clear();if(ex.dataset.all=="1")T.forEach(x=>kidsOf(x.id).length&&openT.add(x.id));localStorage.openT=JSON.stringify([...openT]);return render()}
   const pk=e.target.closest("[data-pick]");if(pk)return pickClick(e,pk);if(e.target.closest(".todos")&&!e.target.closest("[data-go]"))return;
   if(e.target.closest("#side")){localStorage.side=localStorage.side=="1"?"0":"1";return render()}const pm=e.target.closest("[data-pm]");if(pm)return pmClick(pm);const g=e.target.closest("[data-go]");if(g)return goSetting(...g.dataset.go.split(":"));const b=e.target.closest("[data-a]");if(b)return act(b.dataset.a,b.dataset.id,b);
@@ -613,7 +614,7 @@ function projects(m){const ord=pord;
       <div class="pt">${kids.length&&fon?`<span class="chev open" aria-hidden="true">›</span>`:kids.length?`<button class="chev ${open?"open":""}" data-tog="${x.id}" aria-expanded="${open}" title="${t("toggle_children")}" aria-label="${t("toggle_children")}">›</button>`:`<span class="chev"></span>`}${kicon(x.kind)}${emo(x,1)}<span class="pn" title="${esc(fullTitle(x))}">${esc(x.title)}</span>${x.type?`<span class="kd">${esc(x.type)}</span>`:""}${snoozed(x)?"💤":""}</div>
       <div><span class="st" data-s="${x.status}">${t(x.status)}</span>${x.status=="Completed"&&x.completed_at?`<small class="dim fd" title="${t("finished_at")}: ${esc(fmtDT(x.completed_at))}">${esc(new Date(x.completed_at).toLocaleDateString(loc(),{month:"short",day:"numeric"}))}</small>`:""}</div>
       <div class="pp">${pbars(x.priority)}<small>${esc(x.priority)}</small></div><div class="pgc">${prog(x)}</div><div>${due(x)}</div><div>${esc(x.estimate)}</div>
-      <div>${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}</div></div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`};
+      <div>${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}</div><div>${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`};
   const loose=looseItems().filter(x=>!fon||shown.has(x.id)),tops=T.filter(x=>x.kind=="project"&&(!fon||shown.has(x.id)));
   m.innerHTML=`<div class="wrap"><div class="ph"><h2>${esc(kname("project",1))}</h2>${tip(kt("info_projects"),undefined,0,"structure:set-porder")}<span class="count">${KINDS.map(k=>{const n=T.filter(x=>x.kind==k).length;return `${n} ${esc(kname(k,n!=1))}`}).join(" · ")}</span>
     <span class="sp"></span>${fon?"":`<button class="sm" data-all="1">${t("expand_all")}</button><button class="sm" data-all="0">${t("collapse_all")}</button>`}</div>
@@ -623,7 +624,7 @@ function projects(m){const ord=pord;
     ${sl("pft",[["all",t("type")+": "+t("all")],...S.settings.types.map(x=>[x,x])],PF.type)}
     ${sl("pfd",[["any",t("paid")+" "+t("any")],["yes",t("yes")],["no",t("no")]],PF.paid)}
     ${fon?`<button id="pfx">${t("clear")}</button><span class="sp"></span><span class="count">${hits.length} ${t("tasks_word")}</span>`:""}</div>
-    <div class="ptab"><div class="pr hd"><div>${t("title")}</div><div>${t("status")}</div><div>${t("priority")}</div><div>${t("progress")}</div><div>${t("due_short")}</div><div>${t("estimate_short")}</div><div>${t("paid")}</div></div>
+    <div class="ptab"><div class="pr hd"><div>${t("title")}</div><div>${t("status")}</div><div>${t("priority")}</div><div>${t("progress")}</div><div>${t("due_short")}</div><div>${t("estimate_short")}</div><div>${t("paid")}</div><div></div></div>
     ${ord(tops).map(x=>row(x,0)).join("")}<div class="psec ${loose.length?"":"empty"}">${esc(kt("no_parent"))}</div>${loose.length?`${ord(loose).map(x=>row(x,0)).join("")}`:""}
     ${tops.length||loose.length?"":`<p class="count" style="padding:1rem">${t("no_tasks")}</p>`}</div></div>`;
   bindSearch();
@@ -732,16 +733,16 @@ function detail(){const d=$("#detail"),x=sel&&T.find(y=>y.id==sel);
   const row=(k,v)=>`<dt>${t(k)}</dt><dd>${v||`<span class="dim">${t("none")}</span>`}</dd>`;
   const soc=safe(x.client_socials).map(s=>`<div>${esc(s.net)}: ${esc(s.handle)}</div>`).join(""),par=T.find(y=>y.id==x.parent);
   d.innerHTML=`<div class="dd-h"><div><h2 class="ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></h2><div class="chips" style="margin:.2rem 0 0">${chip(esc(kname(x.kind)))}${tip(kt("kind_info_"+x.kind),undefined,0,"structure:set-agile")}${pbadge(x)}${x.type?chip(esc(x.type),"gray"):""}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
-    <button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div>
+    <div class="acts-r">${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
   <div class="dsec"><h3>${t("sec_basic")}${tip(t("info_basic"))}</h3><dl class="bi">${basicRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button>${f=="parent"&&par?`<button class="sm" data-pick="${par.id}" title="${esc(par.title)}">↗</button>`:""}</dd>`).join("")}</dl></div>
-  ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button></div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button></div>`).join("")}</div>
+  ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button></div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${doneBtn(k)||`<span class="mdone-sp"></span>`}</div>`).join("")}</div>
     ${x.kind=="task"?addTodo(x.id):`<button class="sm" data-addkid="${x.id}">+ ${esc(kname(CK[x.kind]))}</button>`}</div>`:""}
   <div class="dsec"><h3>${t("sec_time")}</h3><dl>${row("estimate",esc(x.estimate))}${row("due",esc(fmtDT(x.due)))}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}</dl></div>
   <div class="dsec"><h3>${t("sec_client")}</h3><dl>${row("client_name",esc(x.client_name))}${row("client_email",x.client_email&&`<a href="mailto:${esc(x.client_email)}">${esc(x.client_email)}</a>`)}
     ${row("socials",soc)}${row("notes",x.notes&&`<div class="pre">${esc(x.notes)}</div>`)}</dl></div>
   ${photosOf(x).length?`<div class="dsec"><h3>${t("photos")}</h3><div class="pgrid">${photosOf(x).map(p=>`<a href="${purl(p)}" target="_blank"><img src="${purl(p)}" alt=""></a>`).join("")}</div></div>`:""}
   <div class="dsec"><dl>${row("created",esc(fmtDT(x.created)))}${x.status=="Completed"?row("finished_at",esc(fmtDT(x.completed_at))):""}</dl>
-  <div class="acts"><button class="sm primary" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div></div>`;
+  <div class="acts">${doneBtn(x,1)}<button class="sm primary" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div></div>`;
   d.querySelectorAll(".bi .iv").forEach(b=>b.setAttribute("aria-label",`${b.parentElement.previousElementSibling.textContent}: ${b.textContent}`))}
 // Basic information shows plain values; clicking one (or Enter on it) opens that field's editor. [field, value shown, editor]
 const basicRows=x=>{const par=T.find(y=>y.id==x.parent);

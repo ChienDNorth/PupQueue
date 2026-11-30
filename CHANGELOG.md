@@ -1,4 +1,10 @@
 # Changelog
+## v3.4.2
+- Mark done is also a round check button at the top right of every card, in the details panel header, on each task in a project's Children list and in a new column on the Projects page. The footer of cards and the details panel keep the button with its label.
+- On the Projects page, the 7-second Mark done countdown runs along the bottom edge of the row.
+- Clicking a button inside a Projects page row no longer opens the row's details as well.
+- On a narrow card the buttons next to the title drop below it, so the title stays readable.
+- New icon for tasks (a pencil).
 ## v3.4.1
 - Clicking the dark area around the task window closes it, like Cancel. If something was changed, it asks first. Pressing inside the window and letting go outside (selecting text) doesn't close it.
 - Changing the priority or removing a social media row in the task window now counts as a change, so leaving asks first.
