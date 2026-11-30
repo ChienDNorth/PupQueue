@@ -1,4 +1,9 @@
 # Changelog
+## v3.4.0
+- Every shortcut can now be changed in Settings > Shortcuts, including moving a todo or row up and down, crossing out a todo, and adding a tag. Help texts show your own keys.
+- Info icons across the app: each Board column, the Queue and Projects page filters, the Projects page, the details panel, and most fields in the task window. Click one to keep it open; most end with a link that jumps to the setting behind it. Escape closes it.
+- The settings buttons next to "Add todo", on the Completed column and in the task window are now info icons with that link.
+- Settings are regrouped by where they show: Display (theme, animations, type icon colours, custom emoji), Projects (agile names, Projects page order, todo order, deleting with children) and a new Board category (Completed column, todos on the board).
 ## v3.3.1
 - Settings > Shortcuts is one list: every key on the left, what it does on the right, all in the same style. The keys you can change have a colored border; click one, then press the new keys.
 - The list leaves out keys that work the way you'd expect anyway (Enter / Space to open, Enter to add or search, Escape to close or cancel). They still work.

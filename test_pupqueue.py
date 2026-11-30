@@ -116,7 +116,9 @@ def test_settings_file_and_import():
                       ({"shortcuts": {"save_task": "Enter"}}, "invalid_shortcuts")]:  # same keys as finish_field
         assert call("POST", "/api/settings", bad)["error"] == code, bad
     # a partial shortcuts value keeps the other shortcut
-    assert call("POST", "/api/settings", {"shortcuts": {"save_task": "Ctrl+S"}})["shortcuts"] == {"save_task": "Ctrl+S", "finish_field": "Enter"}
+    assert call("POST", "/api/settings", {"shortcuts": {"save_task": "Ctrl+S"}})["shortcuts"] == {**pq.DEFAULT_SETTINGS["shortcuts"], "save_task": "Ctrl+S"}
+    assert call("POST", "/api/settings", {"shortcuts": {"cross_out": "Ctrl+X"}})["shortcuts"]["cross_out"] == "Ctrl+X"
+    assert call("POST", "/api/settings", {"shortcuts": {"add_tag": "Alt+ArrowUp"}})["error"] == "invalid_shortcuts"  # same keys as move_up
     assert call("POST", "/api/settings", {"title_order": ["paid", "title", "type"], "default_priority": "Low"})["title_order"] == ["paid", "title", "type"]
     # importing a preset file: partial files are merged, unknown keys are reported and ignored
     before = saved()

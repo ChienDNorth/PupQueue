@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION, AUTHOR, YEAR = "3.3.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "3.4.0", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
@@ -27,7 +27,7 @@ DEFAULT_SETTINGS = {
     "theme": "auto",  # auto = follow the system, or light / dark
     "default_due_time": "00:00",  # time of day filled in when a due date is picked
     "title_order": list(TITLE_PARTS),  # parts of the displayed title, in order
-    "shortcuts": {"save_task": "Shift+Enter", "finish_field": "Enter"},  # keys in the task window, written like the page records them
+    "shortcuts": {"save_task": "Shift+Enter", "finish_field": "Enter", "move_up": "Alt+ArrowUp", "move_down": "Alt+ArrowDown", "cross_out": "X", "add_tag": ","},  # written like the page records them
     "completed_limit": 10,  # how many of the latest completed tasks the board shows
     "ready_priorities": ["Critical", "High", "Medium"],  # new tasks with these priorities start in Ready, the rest in Waitlist
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
