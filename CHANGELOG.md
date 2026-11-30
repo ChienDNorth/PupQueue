@@ -1,4 +1,7 @@
 # Changelog
+## v3.3.1
+- Settings > Shortcuts is one list: every key on the left, what it does on the right, all in the same style. The keys you can change have a colored border; click one, then press the new keys.
+- The list leaves out keys that work the way you'd expect anyway (Enter / Space to open, Enter to add or search, Escape to close or cancel). They still work.
 ## v3.3.0
 - Info icons: most setting descriptions now sit behind an ⓘ that shows the text when you point at it (or Tab to it). Descriptions you need to use a field stay on the page. The two info buttons in the task window work the same way.
 - Settings > Shortcuts lists the other keys too: Enter / Space to open, Alt+↑/↓ to move, X to cross out, Enter to add, Escape to close or cancel.

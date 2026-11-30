@@ -203,6 +203,7 @@ dt{color:var(--muted);font-size:var(--fs-sm);padding-top:.05rem}dd{margin:0;word
 .tipbox{text-transform:none;letter-spacing:normal;font-weight:normal;line-height:1.45;text-align:left}.tipbox.end{left:auto;right:0}h3 .tip{margin-left:.3rem}
 .fd{display:block;white-space:nowrap;margin-top:.15rem}
 .keys{display:grid;grid-template-columns:max-content 1fr;gap:.45rem 1rem;margin:0;align-items:baseline}.keys dd{margin:0}
+button.kbd{font:inherit;font-size:var(--fs-sm);padding:.05rem .45rem;border:1px solid var(--accent);border-bottom-width:2px;border-radius:.35rem;white-space:nowrap;background:none;color:inherit;cursor:pointer}button.kbd:hover,button.kbd.on{background:var(--accent-soft)}  /* a key you can change: same shape as the fixed ones, accent border */
 kbd{font:inherit;font-size:var(--fs-sm);padding:.05rem .45rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:.35rem;white-space:nowrap}
 .settings select,.settings input:not([type=file]):not([type=checkbox]){width:100%}
 .settings label.chk{display:flex;margin:.35rem 0;font-size:var(--fs-md);color:var(--fg)}
@@ -907,8 +908,7 @@ function settings(m){const s=S.settings,fp=S.finished_photos;
       card(t("title_format"),`<div class="tags" id="tg-title"></div>`,t("title_format_hint")),
     payments:()=>card(t("currency"),`<select id="scur" aria-label="${t("currency")}">${opt("",`${t("currency_auto")} (${L.default_currency||"USD"})`,s.currency)}${(CURS.includes(s.currency)||!s.currency?CURS:[...CURS,s.currency]).map(c=>opt(c,c,s.currency)).join("")}</select>`)+
       card(t("payment_methods_label"),`<div class="tags" id="tg-pay"></div><label>${t("payment_icons")}</label><div id="pay-icons"></div>`,t("tag_hint")),
-    shortcuts:()=>card(t("cat_shortcuts"),Object.entries(s.shortcuts).map(([k,v])=>`<label>${t("sc_"+k)}</label><button class="sm" id="sc-${k}" data-sc="${k}">${esc(v)}</button>`).join("")+`<p class="note">${t("sc_hint")}</p>`)+
-      card(t("sc_fixed"),`<dl class="keys" id="sc-fixed">${[["Enter / Space","scf_open"],["Alt+↑ / Alt+↓","scf_move"],["X","scf_cross"],["Enter","scf_add"],["Enter / ,","scf_tag"],["Enter","scf_search"],["Escape","scf_esc"]].map(([k,d])=>`<dt><kbd>${k}</kbd></dt><dd>${kt(d)}</dd>`).join("")}</dl>`),
+    shortcuts:()=>card(t("cat_shortcuts"),`<dl class="keys">${Object.entries(s.shortcuts).map(([k,v])=>`<dt><button type="button" class="kbd" id="sc-${k}" data-sc="${k}">${esc(v)}</button></dt><dd>${t("sc_"+k)}</dd>`).join("")}${[["Alt+↑ / Alt+↓","scf_move"],["X","scf_cross"],["Enter / ,","scf_tag"]].map(([k,d])=>`<dt><kbd>${k}</kbd></dt><dd>${kt(d)}</dd>`).join("")}</dl><p class="note">${t("sc_hint")}</p>`),
     data:()=>card(t("finished_photos"),`<div class="fp" id="set-fp"><span>${fp.count} ${t("files")} · ${fmtBytes(fp.bytes)}</span><button class="sm danger" id="fpclear" ${fp.count?"":"disabled"}>${t("clear_finished")}</button></div>`)+
       card(t("cat_file"),`<p class="note" style="margin-top:0">${t("file_intro")}</p>
       <label>${t("file_path")}</label><code class="path" id="set-fpath">${esc(S.settings_file)}</code>
@@ -920,7 +920,7 @@ function settings(m){const s=S.settings,fp=S.finished_photos;
   // [category, element id to jump to, label]; the open category lists its items under it, and search looks through all of them
   const items=[["display","sth","theme"],["display","set-anim","animations"],["display","set-completed","completed_limit"],["structure","set-agile","agile"],["structure","set-todos","todos_on_board"],["structure","set-todo-order","todo_done_last"],["structure","set-kcol","kind_colors"],["structure","set-emoji","emoji"],["structure","set-delch","delete_children"],["structure","set-porder","project_order"],["newtask","sdp","default_priority"],["newtask","sdt","default_due_time"],
     ["newtask","set-ready","ready_priorities"],["newtask","set-paid-ready","paid_ready"],["fields","tg-types","types_label"],["fields","tg-socials","socials_label"],
-    ["fields","tg-title","title_format"],["payments","scur","currency"],["payments","tg-pay","payment_methods_label"],...Object.keys(s.shortcuts).map(k=>["shortcuts","sc-"+k,"sc_"+k]),["shortcuts","sc-fixed","sc_fixed"],
+    ["fields","tg-title","title_format"],["payments","scur","currency"],["payments","tg-pay","payment_methods_label"],...Object.keys(s.shortcuts).map(k=>["shortcuts","sc-"+k,"sc_"+k]),
     ["data","set-fp","finished_photos"],["data","set-fpath","cat_file"]];
   const sub=([c,id,k],cat,i)=>`<button class="sub" style="--i:${i}" data-go="${c}:${id}">${cat?`<small>${t("cat_"+c)}</small>`:""}${kt(k)}</button>`;
   const drawNav=()=>{const q=sq.trim(),rank=it=>kt(it[2]).toLowerCase().includes(q.toLowerCase())?0:1;  // whole-word hits before spread-out ones
