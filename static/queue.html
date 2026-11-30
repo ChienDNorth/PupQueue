@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PupQueue</title>
+    <link rel="icon" type="image/png" href="/logo.png">
+    <link rel="stylesheet" href="/css/style.css">
+    <!-- the theme is set before the page is drawn, so it never flashes the wrong colours -->
+    <script>document.documentElement.dataset.theme = localStorage.theme || "auto";</script>
+    <script src="/js/common.js" defer></script>
+    <script src="/js/queue.js" defer></script>
+  </head>
+  <body data-view="queue">
+    <div id="page">
+      <header>
+        <img src="/logo.png" alt="" class="logo">
+        <h1 id="appname">PupQueue</h1>
+        <nav class="nav">
+          <a data-v="projects" href="/projects"></a>
+          <a data-v="queue" href="/queue"></a>
+          <a data-v="board" href="/board"></a>
+        </nav>
+        <span class="sp"></span>
+        <button type="button" class="primary" id="add" aria-haspopup="menu"></button>
+        <label class="lang">🌐<select id="lang"></select></label>
+        <a class="ib big" id="gear" data-v="settings" href="/settings"></a>
+      </header>
+      <main id="main"></main>
+      <footer id="foot"></footer>
+    </div>
+    <aside id="detail"></aside>
+    <dialog id="dlg">
+      <form id="form" novalidate></form>
+    </dialog>
+    <dialog id="ask"></dialog>
+    <div id="toast" class="toast" role="status"></div>
+  </body>
+</html>

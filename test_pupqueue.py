@@ -69,6 +69,14 @@ def test_storage_and_api():
     assert call("POST", "/api/upload", b"x", {"X-Filename": "evil.html"})["error"] == "unsupported_image"
     with urllib.request.urlopen(base + "/" + p.removeprefix("task_records/")) as r:
         assert r.read() == b"img" and r.headers["Content-Type"] == "image/png"
+    # every page has its own address and loads its own script; files outside the fixed list are not served
+    for page in ("queue", "board", "projects", "settings"):
+        with urllib.request.urlopen(f"{base}/{page}") as r:
+            assert f'data-view="{page}"' in r.read().decode() and r.headers["Content-Type"] == "text/html; charset=utf-8"
+    with urllib.request.urlopen(base + "/js/board.js") as r:
+        assert r.headers["Content-Type"] == "text/javascript; charset=utf-8"
+    for bad in ("/js/../../pupqueue.py", "/js/x.js", "/index.html", "/static/js/common.js", "/settings.json"):
+        assert call("GET", bad)["status"] == 404, bad
     state = call("GET", "/api/state")
     assert len(state["tasks"]) == 2 and "en" in state["languages"] and state["version"] == pq.VERSION
     assert state["settings"]["default_due_time"] == "00:00" and state["settings"]["currency"] == ""

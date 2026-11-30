@@ -1,4 +1,11 @@
 # Changelog
+## v4.0.0
+- Projects, Queue, Board and Settings are now separate pages with their own addresses (/projects, /queue, /board, /settings). The Back button, bookmarks and opening a page in a new tab work, and each page has its own tab title. "/" still opens the page used last.
+- The search text, filters and the open details panel stay when you go to another page (for as long as the browser tab is open).
+- An info link from another page opens Settings at that setting and highlights it.
+- Leaving a page while a Mark done countdown runs finishes the item instead of losing the countdown.
+- The page language is set for screen readers and translation tools.
+- Under the hood: the single index.html is split into one HTML file per page, one stylesheet (static/css/style.css) and one shared script plus one script per page (static/js/). The code is laid out in a standard style (2-space indent, one statement per line, semicolons). The server only serves this fixed list of files.
 ## v3.4.2
 - Mark done is also a round check button at the top right of every card, in the details panel header, on each task in a project's Children list and in a new column on the Projects page. The footer of cards and the details panel keep the button with its label.
 - On the Projects page, the 7-second Mark done countdown runs along the bottom edge of the row.
