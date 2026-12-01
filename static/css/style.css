@@ -1986,7 +1986,7 @@ kbd {
 
 .pr {
   display: grid;
-  grid-template-columns: minmax(18rem, 1fr) 7.5rem 7.5rem 9rem 5.5rem 5.5rem 6.5rem 2.2rem;
+  grid-template-columns: minmax(18rem, 1fr) 7.5rem 7.5rem 9rem 5.5rem 5.5rem 6.5rem 4.4rem;
   gap: .8rem;
   align-items: center;
   min-width: 65rem;
@@ -2530,4 +2530,430 @@ body.dragging * {
 .toast.bad {
   background: var(--danger);
   color: #fff
+}
+
+/* stopwatch: the round start / stop button on items, and the bar under the header while it runs */
+.ib.watch svg {
+  width: 1.45rem;
+  height: 1.45rem
+}
+
+.wbar {
+  position: sticky;
+  top: .5rem;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  width: min(72rem, 100% - 2rem); /* as wide as the page content */
+  margin: 1rem auto 0;
+  padding: 1rem 1.25rem;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: 1rem;
+  box-shadow: var(--shadow);
+  font-size: var(--fs-md)
+}
+
+.wbar[hidden] {
+  display: none
+}
+
+.wmain {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .15rem;
+  min-width: 0
+}
+
+.wright {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  margin-left: auto
+}
+
+.wl {
+  color: var(--muted);
+  font-size: var(--fs-sm)
+}
+
+.wx {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  max-width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  text-align: left
+}
+
+.wx:hover {
+  text-decoration: underline
+}
+
+.wt {
+  font-size: 2.6rem;
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums
+}
+
+.wstop {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  padding: 0;
+  border-radius: 50%
+}
+
+.wdel {
+  position: absolute;
+  top: .6rem;
+  right: .6rem;
+  color: var(--accent-text)
+}
+
+.wdel svg {
+  width: 1.25rem;
+  height: 1.25rem
+}
+
+.wform {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem
+}
+
+.wdur {
+  display: flex;
+  flex-direction: column;
+  padding: .45rem .9rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .7rem
+}
+
+.wdur:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft)
+}
+
+.wdur span {
+  color: var(--muted);
+  font-size: var(--fs-sm)
+}
+
+.wdur input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums
+}
+
+.wform .ferr:empty {
+  display: none
+}
+
+.wopts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem 1.5rem
+}
+
+.wopts .chk {
+  margin-top: 0
+}
+
+.wopts .primary {
+  margin-left: auto
+}
+
+.wstop svg {
+  width: 3rem;
+  height: 3rem
+}
+
+.wstop:hover svg {
+  filter: brightness(1.1)
+}
+
+.sess {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  font-size: var(--fs-sm)
+}
+
+.sess .plan {
+  color: var(--muted)
+}
+
+/* calendar: a week (or day) of hour rows; blocks are time records, dashed ones planned work */
+.calv {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem
+}
+
+.ctool {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  flex-wrap: wrap
+}
+
+.ctool h2 {
+  margin: 0 .3rem;
+  font-size: var(--fs-xl)
+}
+
+.ctool .sp {
+  flex: 1
+}
+
+.ctool .ib {
+  width: 2.2rem;
+  height: 2.2rem;
+  font-size: var(--fs-xl);
+  line-height: 1
+}
+
+.cgrid {
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--card);
+  overflow: hidden
+}
+
+.chead,
+.cbody {
+  display: grid;
+  grid-template-columns: 4rem repeat(var(--n), 1fr);
+  overflow-y: hidden;
+  scrollbar-gutter: stable
+}
+
+.chead {
+  border-bottom: 1px solid var(--line)
+}
+
+.chead>div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: .35rem 0;
+  font-size: var(--fs-sm)
+}
+
+.chead b {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  font-size: var(--fs-xl);
+  font-weight: 500
+}
+
+.chead .today b {
+  background: var(--accent);
+  color: #fff
+}
+
+.cbody {
+  height: min(70vh, calc(24 * var(--hh)));
+  overflow-y: auto;
+  user-select: none
+}
+
+.chours span {
+  display: block;
+  height: var(--hh);
+  padding-right: .4rem;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  transform: translateY(-.55em)
+}
+
+.cday {
+  position: relative;
+  height: calc(24 * var(--hh));
+  border-left: 1px solid var(--line);
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--hh) - 1px), var(--line) calc(var(--hh) - 1px) var(--hh))
+}
+
+.blk {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  margin-left: 2px;
+  padding: .1rem .35rem;
+  border: 1px solid var(--c);
+  border-radius: .35rem;
+  background: var(--c);
+  color: #fff;
+  font-size: var(--fs-sm);
+  line-height: 1.25;
+  text-align: left;
+  cursor: grab
+}
+
+.blk small {
+  font-size: inherit
+}
+
+.cbx {
+  position: relative;
+  flex: 1
+}
+
+.cbx input {
+  width: 100%
+}
+
+.cbx [role=listbox] {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 11rem; /* stays inside the window body */
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  box-shadow: var(--shadow);
+  padding: .3rem
+}
+
+.cbx [role=option] {
+  display: flex;
+  flex-direction: column;
+  padding: .4rem .7rem;
+  border-radius: .4rem;
+  cursor: pointer
+}
+
+.cbx [role=option]:hover,
+.cbx [aria-selected=true] {
+  background: var(--accent-soft)
+}
+
+.cbx small,
+.cbx .none {
+  color: var(--muted);
+  font-size: var(--fs-xs)
+}
+
+.cbx .none {
+  padding: .4rem .7rem
+}
+
+.blk b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600
+}
+
+.blk.plan {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--c) 15%, var(--card));
+  color: var(--fg)
+}
+
+.blk.run {
+  cursor: pointer;
+  border-bottom: 3px solid var(--danger)
+}
+
+.blk:focus-visible {
+  z-index: 2
+}
+
+.blk .rz {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize
+}
+
+.blk.ghost {
+  background: color-mix(in srgb, var(--c) 60%, var(--card)); /* see-through background, readable text */
+  pointer-events: none;
+  --c: var(--accent)
+}
+
+body.cdragging .blk {
+  cursor: grabbing
+}
+
+.cnow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 2px;
+  background: var(--danger);
+  pointer-events: none
+}
+
+.cnow::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger)
+}
+
+#blk {
+  width: min(34rem, 94vw)
+}
+
+#bform {
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh
+}
+
+.gst {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--muted)
+}
+
+.gst.ok {
+  color: var(--ok-fg)
+}
+
+.gsteps {
+  padding-left: 1.2rem
+}
+
+.gsteps li {
+  margin: .2rem 0
 }

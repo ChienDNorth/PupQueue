@@ -1,11 +1,11 @@
 """PupQueue - commission queue tracker. Stdlib only. Run: python pupqueue.py [port]"""
-import csv, json, math, mimetypes, re, shutil, sys, threading, uuid, webbrowser
+import base64, csv, hashlib, json, math, mimetypes, re, secrets, shutil, sys, threading, time, urllib.error, urllib.request, uuid, webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "4.0.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.2.0", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
@@ -41,14 +41,17 @@ DEFAULT_SETTINGS = {
     "emoji": False,  # on = each item can show an emoji before its title
     "todo_done_last": True,  # done and crossed-out todos move to the bottom of their list
     "project_order": "due",  # Projects page: priority first, then "due" date or the dragged order ("priority"); "hand" = the dragged order only
+    "records_to_wip": True,  # time recorded on a Waitlist or Ready item moves it to WIP
 }
+TIME_FIELDS = ["id", "item", "start", "end", "plan", "note", "remind", "gcal_id", "gcal_hash"]  # end "" = the stopwatch runs; plan "1" = planned, not worked yet; remind = minutes before, "off" or "" (Google's default)
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
-PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/settings": "settings"}  # address -> static/<name>.html
-ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "settings")}}  # a fixed list: no other file can be asked for
+PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/settings": "settings"}  # address -> static/<name>.html
+ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "settings")}}  # a fixed list: no other file can be asked for
 FINISHED_DIR = "finished_task_photos"  # inside the photos folder
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
 ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
+PHOTO_MAX = 50_000_000  # bytes per uploaded photo
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
 IMAGE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "heic"}
@@ -195,7 +198,7 @@ def load_settings():
         try:
             saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8-sig"))
             s = clean_settings({**s, **{k: v for k, v in saved.items() if k in DEFAULT_SETTINGS}})  # a leftover "priorities" key is ignored
-        except (ValueError, AttributeError):  # a hand-edited file that is broken: run on the defaults instead of failing
+        except (ValueError, AttributeError, TypeError):  # a hand-edited file that is broken: run on the defaults instead of failing
             s = dict(DEFAULT_SETTINGS)
     return {**s, "priorities": PRIORITIES}
 
@@ -225,7 +228,7 @@ def clean_settings(s):
     v = out["shortcuts"] = {**DEFAULT_SETTINGS["shortcuts"], **v}  # a partial file keeps the other keys
     need(all(isinstance(x, str) and SHORTCUT_RE.fullmatch(x) for x in v.values()) and len(set(v.values())) == len(v), "invalid_shortcuts")
     v = out["title_order"]
-    need(isinstance(v, list) and len(set(v)) == len(v) and "title" in v and all(x in TITLE_PARTS for x in v), "invalid_title_order")
+    need(isinstance(v, list) and all(isinstance(x, str) for x in v) and len(set(v)) == len(v) and "title" in v and all(x in TITLE_PARTS for x in v), "invalid_title_order")
     v = out["completed_limit"]
     need(type(v) is int and 1 <= v <= 500, "invalid_completed_limit")
     v = out["ready_priorities"]
@@ -233,7 +236,7 @@ def clean_settings(s):
     out["ready_priorities"] = [p for p in PRIORITIES if p in v]
     need(type(out["paid_ready"]) is bool, "invalid_paid_ready")
     need(type(out["animations"]) is bool, "invalid_animations")
-    need(all(type(out[k]) is bool for k in ("agile", "todos_on_board", "emoji", "todo_done_last")), "invalid_bool")
+    need(all(type(out[k]) is bool for k in ("agile", "todos_on_board", "emoji", "todo_done_last", "records_to_wip")), "invalid_bool")
     v = out["kind_colors"]
     need(isinstance(v, dict) and set(v) <= set(PARENT_KIND) and all(isinstance(x, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", x) for x in v.values()), "invalid_color")
     out["kind_colors"] = {**DEFAULT_SETTINGS["kind_colors"], **{k: x.lower() for k, x in v.items()}}
@@ -283,7 +286,7 @@ def load_tasks():
 
 def ensure_writable():
     """Raise before changing anything if a task file is locked (Windows locks a csv while Excel or a sync tool has it open)."""
-    for name in ("active.csv", "completed.csv"):
+    for name in ("active.csv", "completed.csv", "time_records.csv"):
         if (RECORDS / name).exists():
             (RECORDS / name).open("r+b").close()
 
@@ -344,8 +347,12 @@ def clean_task(data, old=None):
 
 
 def upsert(data):
+    if not isinstance(data, dict):
+        raise ValueError("invalid_task")
     tasks = load_tasks()
     old = next((t for t in tasks if t["id"] == data.get("id")), None)
+    if data.get("id") and not old:  # ids are made here: one from the page would land unescaped in the page's attributes
+        raise ValueError("invalid_task")
     new = clean_task(data, old)
     ensure_writable()  # before photos get renamed, so a locked file can't leave them out of step with the csv
     if new["parent"] and not any(t["id"] == new["parent"] and t["kind"] == PARENT_KIND[new["kind"]] for t in tasks):
@@ -409,6 +416,7 @@ def delete_task(tid, children="keep"):
                 discard_photo(rel)
         elif t["parent"] in ids:
             t["parent"] = ""
+    drop_records(lambda r: r["item"] in ids)  # and its time records
     save_tasks([t for t in tasks if t["id"] not in ids])
 
 
@@ -425,6 +433,347 @@ def wake_snoozed():
         organize_photos(t)  # it may be returning to Completed
     if woke:
         save_tasks(tasks)
+
+
+def now_s():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def stamp(v):
+    """A local time from the page ('2026-12-01T10:30') in the stored form '2026-12-01T10:30:00'."""
+    try:
+        d = datetime.fromisoformat(v)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_time_record")
+    if d.tzinfo:  # stored times are local and compared as text: an offset would break that
+        raise ValueError("invalid_time_record")
+    return d.isoformat(timespec="seconds")
+
+
+def load_records():
+    p = RECORDS / "time_records.csv"
+    if not p.exists():
+        return []
+    with p.open(newline="", encoding="utf-8-sig") as f:
+        return [{k: row.get(k) or "" for k in TIME_FIELDS} for row in csv.DictReader(f)]
+
+
+def save_records(recs):
+    RECORDS.mkdir(parents=True, exist_ok=True)
+    tmp = RECORDS / "time_records.csv.tmp"
+    with tmp.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, TIME_FIELDS)
+        w.writeheader()
+        w.writerows(recs)
+    tmp.replace(RECORDS / "time_records.csv")
+
+
+def drop_records(gone):
+    """Delete the records gone(r) picks; their Google events are deleted at the next sync."""
+    recs = load_records()
+    out = [r for r in recs if gone(r)]
+    if not out:
+        return
+    g = gload()
+    cal = g.get("calendar_id") or "primary"
+    if any(r["gcal_id"] for r in out):
+        g["trash"] = g.get("trash", []) + [[cal, r["gcal_id"]] for r in out if r["gcal_id"]]
+        gsave(g)
+    save_records([r for r in recs if not gone(r)])
+
+
+def to_wip(item):
+    """Time spent on an item starts it: from Waitlist or Ready it goes to WIP, like a move by hand (ends a snooze, takes its parents along)."""
+    t = next((t for t in load_tasks() if t["id"] == item), None)
+    if t and t["status"] in ("Waitlist", "Ready") and load_settings()["records_to_wip"]:
+        upsert({"id": item, "status": "WIP"})
+
+
+def save_record(data):
+    """Add or change a time record from the Calendar page. A record that starts after now is planned work."""
+    if not isinstance(data, dict):
+        raise ValueError("invalid_time_record")
+    recs = load_records()
+    old = next((r for r in recs if data.get("id") and r["id"] == data["id"]), None)
+    if data.get("id") and not old:
+        raise ValueError("invalid_time_record")
+    r = {**(old or dict.fromkeys(TIME_FIELDS, "")), **{k: "" if data[k] is None else str(data[k]) for k in ("item", "start", "end", "note", "remind") if k in data}}
+    if not any(t["id"] == r["item"] for t in load_tasks()):
+        raise ValueError("invalid_item")
+    r["start"] = stamp(r["start"])
+    if r["end"] or not old or old["end"]:  # only the running stopwatch has no end
+        r["end"] = stamp(r["end"])
+        if r["end"] <= r["start"]:
+            raise ValueError("invalid_time_record")
+    r["note"] = r["note"].strip()[:500]
+    if r["remind"] not in ("", "off") and not (r["remind"].isdigit() and int(r["remind"]) <= 40320):  # Google allows up to 4 weeks
+        raise ValueError("invalid_time_record")
+    if not old or old["start"] != r["start"]:  # a planned block whose time passes stays planned until it is moved
+        r["plan"] = "1" if r["start"] > now_s() else ""
+    r["id"] = r["id"] or uuid.uuid4().hex[:8]
+    ensure_writable()
+    save_records([x for x in recs if x["id"] != r["id"]] + [r])
+    if not r["plan"] and (not old or old["plan"] or old["item"] != r["item"]):
+        to_wip(r["item"])
+    return r
+
+
+def timer(item):
+    """Start the stopwatch on an item, stopping the one that runs; item "" only stops it."""
+    recs, now = load_records(), now_s()
+    if item and not any(t["id"] == item for t in load_tasks()):
+        raise ValueError("invalid_item")
+    for r in recs:
+        if not r["end"]:
+            r["end"] = max(now, r["start"])
+    recs = [r for r in recs if r["end"] != r["start"]]  # started and stopped within a second: nothing to keep
+    if item:
+        recs.append({**dict.fromkeys(TIME_FIELDS, ""), "id": uuid.uuid4().hex[:8], "item": item, "start": now})
+    ensure_writable()
+    save_records(recs)
+    if item:
+        to_wip(item)
+
+
+def record_view(r):
+    return {k: r[k] for k in ("id", "item", "start", "end", "plan", "note", "remind")}
+
+
+# ---------- Google Calendar: finished time records and planned blocks are copied there and kept up to date ----------
+# Limitation: one way (PupQueue -> Google); showing Google events on the Calendar page would need a read scope and a merge step
+GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke"
+GOOGLE_API = "https://www.googleapis.com/calendar/v3"
+GOOGLE_SCOPE = "https://www.googleapis.com/auth/calendar.events"  # events only: PupQueue can't read or change calendar settings
+GOOGLE_STATE = {}  # sign-in in progress: state -> PKCE verifier; in memory, so a restart only means clicking Connect again
+GSYNC = threading.Event()  # set = something changed, the sync thread should push it
+
+
+def gload():
+    """task_records/google.json: the user's own OAuth client and sign-in. Private: never sent to the page."""
+    try:
+        g = json.loads((RECORDS / "google.json").read_text(encoding="utf-8"))
+        return g if isinstance(g, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def gsave(g):
+    RECORDS.mkdir(parents=True, exist_ok=True)
+    tmp = RECORDS / "google.json.tmp"
+    tmp.write_text(json.dumps(g, indent=2), encoding="utf-8")
+    tmp.replace(RECORDS / "google.json")
+
+
+def google_status():
+    g = gload()
+    return {"client_id": g.get("client_id", ""), "has_secret": bool(g.get("client_secret")), "calendar_id": g.get("calendar_id") or "primary",
+            "connected": bool(g.get("refresh_token")), "error": g.get("error", ""), "detail": g.get("detail", ""), "synced": g.get("synced", "")}
+
+
+def google_config(data):
+    """Save the OAuth client and calendar from Settings. A blank secret keeps the saved one."""
+    if not isinstance(data, dict):
+        raise ValueError("invalid_google")
+    v = {k: data.get(k) or "" for k in ("client_id", "client_secret", "calendar_id")}
+    if not all(isinstance(x, str) and re.fullmatch(r"\S{0,300}", x.strip()) for x in v.values()):
+        raise ValueError("invalid_google")
+    v = {k: x.strip() for k, x in v.items()}
+    g = gload()
+    if v["client_id"] != g.get("client_id", ""):  # another client: the old sign-in doesn't fit it
+        for k in ("refresh_token", "access_token", "expires"):
+            g.pop(k, None)
+        g["client_id"] = v["client_id"]
+    if v["client_secret"]:
+        g["client_secret"] = v["client_secret"]
+    old, cal = g.get("calendar_id") or "primary", v["calendar_id"] or "primary"
+    if cal != old:  # events move: delete them from the old calendar, create them again in the new one
+        recs = load_records()
+        g["trash"] = g.get("trash", []) + [[old, r["gcal_id"]] for r in recs if r["gcal_id"]]
+        for r in recs:
+            r["gcal_id"] = r["gcal_hash"] = ""
+        save_records(recs)
+        g["calendar_id"] = cal
+    gsave(g)
+
+
+def google_call(method, url, token=None, body=None, form=None):
+    data = urlencode(form).encode() if form else json.dumps(body).encode() if body is not None else None
+    h = {"Content-Type": "application/x-www-form-urlencoded" if form else "application/json"}
+    if token:
+        h["Authorization"] = "Bearer " + token
+    with urllib.request.urlopen(urllib.request.Request(url if url.startswith("https:") else GOOGLE_API + url, data, h, method=method), timeout=20) as r:
+        raw = r.read()
+    return json.loads(raw) if raw else {}
+
+
+def google_auth_url(port):
+    """Google's sign-in page; it sends the browser back to /oauth/google on this computer (loopback flow with PKCE)."""
+    g = gload()
+    if not (g.get("client_id") and g.get("client_secret")):
+        return None
+    state, verifier = secrets.token_urlsafe(16), secrets.token_urlsafe(48)
+    if len(GOOGLE_STATE) > 20:  # abandoned sign-ins
+        GOOGLE_STATE.clear()
+    GOOGLE_STATE[state] = verifier
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    return GOOGLE_AUTH + "?" + urlencode({"client_id": g["client_id"], "redirect_uri": f"http://127.0.0.1:{port}/oauth/google", "response_type": "code",
+                                          "scope": GOOGLE_SCOPE, "access_type": "offline", "prompt": "consent", "state": state,
+                                          "code_challenge": challenge, "code_challenge_method": "S256"})
+
+
+def google_finish(query, port):
+    """Google sent the browser back: trade the code for a refresh token. Runs outside DATA_LOCK (network)."""
+    q = {k: v[0] for k, v in parse_qs(query).items()}
+    verifier = GOOGLE_STATE.pop(q.get("state", ""), None)
+    with DATA_LOCK:
+        g = gload()
+    err, detail, tok = "", "", {}
+    if not verifier:  # not a sign-in we started (or the server restarted meanwhile)
+        err = "google_state"
+    elif q.get("error") or not q.get("code"):
+        err = "google_denied"
+    else:
+        try:
+            tok = google_call("POST", GOOGLE_TOKEN, form={"code": q["code"], "client_id": g.get("client_id", ""), "client_secret": g.get("client_secret", ""),
+                                                          "redirect_uri": f"http://127.0.0.1:{port}/oauth/google", "grant_type": "authorization_code",
+                                                          "code_verifier": verifier})
+        except urllib.error.HTTPError as e:
+            err, detail = "google_failed", f"HTTP {e.code}"
+        except (OSError, ValueError):
+            err = "google_offline"
+    with DATA_LOCK:
+        g = gload()
+        if tok.get("refresh_token") and tok.get("access_token"):
+            g.update(refresh_token=tok["refresh_token"], access_token=tok["access_token"], expires=time.time() + tok.get("expires_in", 3600))
+        elif not err:
+            err = "google_failed"
+        g["error"], g["detail"] = err, detail
+        gsave(g)
+    GSYNC.set()
+
+
+def google_disconnect():
+    g = gload()
+    tok = g.pop("refresh_token", None)
+    for k in ("access_token", "expires", "error", "detail"):
+        g.pop(k, None)
+    gsave(g)  # event ids stay: connecting the same account again updates the same events
+    if tok:
+        def revoke():
+            try:
+                google_call("POST", GOOGLE_REVOKE, form={"token": tok})
+            except OSError:  # offline: the token is forgotten here anyway, and can be removed at myaccount.google.com
+                pass
+        threading.Thread(target=revoke, daemon=True).start()
+
+
+def aware(s):
+    return datetime.fromisoformat(s).astimezone().isoformat()  # Google needs the offset; astimezone() picks the local one for that date (DST)
+
+
+def gcal_jobs(recs, tasks, words, cal):
+    """Records Google doesn't have as they are now: (record id, calendar, event id or "", event body, hash). The running stopwatch waits until it stops."""
+    by, jobs = {t["id"]: t for t in tasks}, []
+    for r in recs:
+        t = by.get(r["item"])
+        if not r["end"] or not t:
+            continue
+        path, p = [], by.get(t["parent"])
+        while p:
+            path.insert(0, p["title"])
+            p = by.get(p["parent"])
+        body = {"summary": f"{t['emoji']} {t['title']}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
+                "description": "\n".join(x for x in (words["gcal_planned" if r["plan"] else "gcal_spent"], " › ".join(path), r["note"]) if x),
+                "start": {"dateTime": aware(r["start"])}, "end": {"dateTime": aware(r["end"])},
+                "extendedProperties": {"private": {"pupqueue": r["id"]}}}
+        if r["plan"] and r["remind"]:  # Google reminds; PupQueue itself doesn't
+            body["reminders"] = {"useDefault": False, "overrides": [] if r["remind"] == "off" else [{"method": "popup", "minutes": int(r["remind"])}]}
+        h = hashlib.sha1(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
+        if h != r["gcal_hash"] or not r["gcal_id"]:
+            jobs.append((r["id"], cal, r["gcal_id"], body, h))
+    return jobs
+
+
+def google_token(g):
+    if g.get("access_token") and g.get("expires", 0) > time.time() + 60:
+        return g["access_token"]
+    try:
+        t = google_call("POST", GOOGLE_TOKEN, form={"client_id": g.get("client_id", ""), "client_secret": g.get("client_secret", ""),
+                                                    "refresh_token": g["refresh_token"], "grant_type": "refresh_token"})
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401):  # revoked, or expired (an app left in Testing mode is signed out after 7 days)
+            raise ValueError("google_reconnect")
+        raise
+    with DATA_LOCK:
+        g2 = gload()
+        g2["access_token"], g2["expires"] = t["access_token"], time.time() + t.get("expires_in", 3600)
+        gsave(g2)
+    return t["access_token"]
+
+
+def google_sync():
+    """Push new and changed records, delete removed ones. Network calls run outside DATA_LOCK so the page never waits on Google."""
+    with DATA_LOCK:
+        g = gload()
+        if not g.get("refresh_token"):
+            return
+        lang = load_settings()["language"]
+        words = json.loads((ROOT / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
+        jobs, trash = gcal_jobs(load_records(), load_tasks(), words, g.get("calendar_id") or "primary"), g.get("trash", [])
+    if not jobs and not trash:
+        return
+    done, gone, err, detail = {}, [], "", ""
+    try:
+        token = google_token(g)
+        for cal, ev in trash:
+            try:
+                google_call("DELETE", f"/calendars/{quote(cal, safe='')}/events/{quote(ev, safe='')}", token)
+            except urllib.error.HTTPError as e:
+                if e.code not in (404, 410):  # already gone counts as done
+                    raise
+            gone.append([cal, ev])
+        for rid, cal, ev, body, h in jobs:
+            path = f"/calendars/{quote(cal, safe='')}/events"
+            if ev:
+                try:
+                    google_call("PATCH", f"{path}/{quote(ev, safe='')}", token, body)
+                except urllib.error.HTTPError as e:
+                    if e.code not in (404, 410):
+                        raise
+                    ev = ""  # gone for good (or another account): create it again
+            done[rid] = (cal, ev or google_call("POST", path, token, body)["id"], h)
+    except urllib.error.HTTPError as e:
+        err, detail = "google_failed", f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}"
+    except (OSError, ValueError, KeyError) as e:  # URLError is an OSError: offline or timed out
+        err = str(e) if str(e) == "google_reconnect" else "google_offline"
+    with DATA_LOCK:  # whatever got through is kept, also after an error; the rest is tried at the next sync
+        recs = load_records()
+        ids = {r["id"] for r in recs}
+        for r in recs:
+            if r["id"] in done:
+                r["gcal_id"], r["gcal_hash"] = done[r["id"]][1:]
+        if done:
+            save_records(recs)
+        g = gload()
+        g["trash"] = [x for x in g.get("trash", []) if x not in gone] + [[c, ev] for rid, (c, ev, _) in done.items() if rid not in ids]  # deleted meanwhile
+        g["error"], g["detail"] = err, detail
+        if not err:
+            g["synced"] = now_s()
+        if err == "google_reconnect":
+            g.pop("refresh_token", None)
+        gsave(g)
+
+
+def google_loop():
+    while True:
+        GSYNC.wait(600)  # after every change, and every 10 minutes so a failed push is tried again
+        GSYNC.clear()
+        try:
+            google_sync()
+        except Exception as e:  # a bug here must not end syncing for the rest of the session
+            print("Google Calendar sync failed:", repr(e))
 
 
 def view(t):
@@ -473,6 +822,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         p = self.path.split("?")[0]
+        if p in ("/api/google/connect", "/oauth/google") and self.headers.get("Sec-Fetch-Dest", "document") != "document":
+            return self._send(403, {"error": "forbidden"})  # only a real visit: another site's <img> could otherwise cancel a sign-in
         if p in PAGES:
             self._file(ROOT / "static" / f"{PAGES[p]}.html", "text/html")
         elif p in ASSETS:
@@ -484,6 +835,7 @@ class Handler(BaseHTTPRequestHandler):
                 wake_snoozed()
                 fin = finished_photos()
                 state = {"tasks": [view(t) for t in load_tasks()], "settings": load_settings(),
+                         "records": [record_view(r) for r in load_records()], "google": google_status(),
                          "statuses": STATUSES, "version": VERSION, "settings_file": str(SETTINGS_FILE.resolve()),
                          "finished_photos": {"count": len(fin), "bytes": sum(f.stat().st_size for f in fin)}, "author": AUTHOR, "year": YEAR,
                          "languages": {f.stem: json.loads(f.read_text(encoding="utf-8"))["name"]
@@ -495,6 +847,13 @@ class Handler(BaseHTTPRequestHandler):
                 data = SETTINGS_FILE.read_bytes()
             self._send(200, data, "application/json",
                        {"Content-Disposition": 'attachment; filename="pupqueue-settings.json"'})
+        elif p == "/api/google/connect":
+            with DATA_LOCK:
+                url = google_auth_url(self.server.server_port)
+            self._send(302, b"", headers={"Location": url}) if url else self._send(400, {"error": "invalid_google"})
+        elif p == "/oauth/google":
+            google_finish(urlsplit(self.path).query, self.server.server_port)
+            self._send(302, b"", headers={"Location": "/settings#calendar:set-google"})
         elif m := re.fullmatch(r"/locales/([a-z\-]+)\.json", p):
             self._file(ROOT / "locales" / f"{m[1]}.json", "application/json")
         elif p.startswith("/photos/"):
@@ -508,10 +867,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         with DATA_LOCK:
             self._guard(self._post)
+        GSYNC.set()  # any change may concern a synced event (a renamed item, a moved record)
 
     def do_DELETE(self):
         with DATA_LOCK:
             self._guard(self._delete)
+        GSYNC.set()
 
     def _post(self):
         try:
@@ -536,6 +897,23 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     raise ValueError("invalid_settings_file")
                 self._send(200, {**import_settings(data), "settings": load_settings()})
+            elif self.path == "/api/records":
+                self._send(200, record_view(save_record(json.loads(self._body()))))
+            elif self.path == "/api/timer":
+                body = json.loads(self._body())
+                item = body.get("item") if isinstance(body, dict) else None
+                if not isinstance(item, str):
+                    raise ValueError("invalid_item")
+                timer(item)
+                self._send(200, {"ok": True})
+            elif self.path == "/api/google":
+                google_config(json.loads(self._body()))
+                self._send(200, google_status())
+            elif self.path == "/api/google/disconnect":
+                google_disconnect()
+                self._send(200, google_status())
+            elif self.path == "/api/google/sync":
+                self._send(200, google_status())  # do_POST wakes the sync thread
             elif self.path == "/api/photos/clear-finished":
                 self._send(200, clear_finished_photos())
             elif self.path == "/api/upload":
@@ -543,6 +921,8 @@ class Handler(BaseHTTPRequestHandler):
                 ext = Path(unquote(self.headers.get("X-Filename", ""))).suffix.lstrip(".").lower()
                 if ext not in IMAGE_EXTS:
                     raise ValueError("unsupported_image")
+                if int(self.headers.get("Content-Length", 0)) > PHOTO_MAX:  # checked before reading: a huge file would fill memory and hold up every save
+                    raise ValueError("file_too_big")
                 PHOTOS.mkdir(parents=True, exist_ok=True)
                 name = f"{uuid.uuid4().hex[:10]}.{ext}"
                 (PHOTOS / name).write_bytes(self._body())
@@ -551,10 +931,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, {"error": "not found"})
         except (ValueError, KeyError) as e:
             self._send(400, {"error": str(e)})
+        except (TypeError, AttributeError):  # a body of the wrong shape (a list, a number in a list of names): answer instead of dropping the connection
+            self._send(400, {"error": "invalid_request"})
 
     def _delete(self):
         if m := re.fullmatch(r"/api/tasks/(\w+)(\?children=(delete|keep))?", self.path):
             delete_task(m[1], m[3] or "keep")
+            self._send(200, {"ok": True})
+        elif m := re.fullmatch(r"/api/records/(\w+)", self.path):
+            drop_records(lambda r: r["id"] == m[1])
             self._send(200, {"ok": True})
         elif m := re.fullmatch(r"/api/photos/([^/]+)", self.path):
             delete_unsaved_photo(unquote(m[1]))
@@ -572,6 +957,7 @@ if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # localhost only: no auth
     port = srv.server_port  # port 0 means the system picked one
+    threading.Thread(target=google_loop, daemon=True).start()
     print(f"PupQueue v{VERSION} running at http://127.0.0.1:{port}  (Ctrl+C to stop)")
     webbrowser.open(f"http://127.0.0.1:{port}")
     srv.serve_forever()

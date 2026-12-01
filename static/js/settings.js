@@ -202,6 +202,9 @@ function page(m) {
         t("completed_limit_hint")) +
       card(kt("todos_on_board"), tipChk("set-todos", s.todos_on_board, kt(
         "todos_on_board_on"), kt("todos_on_board_hint"))),
+    calendar: () => card(t("records_to_wip"), tipChk("set-rwip", s.records_to_wip, t(
+        "records_to_wip_on"), kt("records_to_wip_hint"))) +
+      card(t("google_calendar"), googleCard(), t("google_hint")),
     newtask: () => card(t("default_priority"),
         `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,p,s.default_priority)).join("")}</select>`
         ) +
@@ -238,6 +241,18 @@ function page(m) {
       <p class="note">${t("file_upload_help")}</p><pre id="fpre" class="hide"></pre>
       ${importNote?`<div class="fres ${importNote.ok?"":"bad"}">${importNote.html}</div>`:""}`)
   };
+  // Google Calendar: your own OAuth client (the secret is never shown again), then Connect signs in on Google's page
+  function googleCard() {
+    const g = S.google,
+      ready = g.client_id && g.has_secret;
+    return `<div id="set-google"><p class="gst ${g.connected?"ok":""}">${t(g.connected?"google_connected":"google_not_connected")}${g.synced?` · ${t("google_synced")} ${esc(fmtDT(g.synced))}`:""}</p>
+      ${g.error?`<div class="fres bad">${esc(t("err_"+g.error))}${g.detail?`<br><small>${esc(g.detail)}</small>`:""}</div>`:""}
+      <p class="note">${t("google_intro")}</p><ol class="note gsteps">${[1,2,3,4].map(i=>`<li>${t("google_step"+i)}</li>`).join("")}</ol>
+      <label for="gcid">${t("google_client_id")}</label><input id="gcid" autocomplete="off" spellcheck="false" value="${esc(g.client_id)}">
+      <label for="gcsec">${t("google_client_secret")}</label><input id="gcsec" type="password" autocomplete="off" placeholder="${g.has_secret?esc(t("google_secret_saved")):""}">
+      <label for="gcal">${t("google_calendar_id")}</label><input id="gcal" autocomplete="off" spellcheck="false" value="${esc(g.calendar_id)}" aria-describedby="gcal-note"><p class="note" id="gcal-note">${t("google_calendar_hint")}</p>
+      <div class="frow"><button class="sm" id="gsave">${t("save")}</button>${g.connected?`<button class="sm" id="gsync">${t("google_sync")}</button><button class="sm danger" id="gout">${t("google_disconnect")}</button>`:ready?`<a class="btn" href="/api/google/connect">${t("google_connect")}</a>`:`<button class="sm" disabled title="${t("google_connect_need")}">${t("google_connect")}</button>`}</div></div>`;
+  }
   if (!pane[stab]) stab = "display";
   const items = setItems();
   const sub = ([c, id, k], cat, i) =>
@@ -349,6 +364,34 @@ function page(m) {
     $("#set-porder").onchange = e => saveSettings({
       project_order: e.target.value
     });
+  }
+  if (stab == "calendar") {
+    $("#set-rwip").onchange = e => saveSettings({
+      records_to_wip: e.target.checked
+    });
+    $("#gsave").onclick = async () => {
+      try {
+        await api("POST", "/api/google", {
+          client_id: $("#gcid").value,
+          client_secret: $("#gcsec").value,
+          calendar_id: $("#gcal").value
+        });
+        flash(t("saved"));
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
+    };
+    if ($("#gsync")) $("#gsync").onclick = async () => {
+      await api("POST", "/api/google/sync");
+      flash(t("google_sync_started"));
+      setTimeout(load, 4000); // the sync runs in the background: show its result once it is likely done
+    };
+    if ($("#gout")) $("#gout").onclick = async () => {
+      if (!confirm(t("confirm_google_disconnect"))) return;
+      await api("POST", "/api/google/disconnect");
+      load();
+    };
   }
   if (stab == "newtask") {
     $("#sdp").onchange = e => saveSettings({

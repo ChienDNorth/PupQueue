@@ -70,7 +70,7 @@ def test_storage_and_api():
     with urllib.request.urlopen(base + "/" + p.removeprefix("task_records/")) as r:
         assert r.read() == b"img" and r.headers["Content-Type"] == "image/png"
     # every page has its own address and loads its own script; files outside the fixed list are not served
-    for page in ("queue", "board", "projects", "settings"):
+    for page in ("queue", "board", "projects", "calendar", "settings"):
         with urllib.request.urlopen(f"{base}/{page}") as r:
             assert f'data-view="{page}"' in r.read().decode() and r.headers["Content-Type"] == "text/html; charset=utf-8"
     with urllib.request.urlopen(base + "/js/board.js") as r:
@@ -469,3 +469,90 @@ def test_other_sites_refused_and_locked_files_lose_nothing():
         pathlib.Path.rename = real_rename
     assert done["status"] == "Completed" and pq.photo_file(done["photos"]) and pq.photo_file(done["photos"]).read_bytes() == b"img"
     srv.shutdown()
+
+def test_time_records_stopwatch_and_wip():
+    _sandbox()
+    p = pq.upsert({"title": "P", "kind": "project", "priority": "Low"})
+    t = pq.upsert({"title": "T", "kind": "task", "parent": p["id"], "status": "Ready"})
+    d = pq.upsert({"title": "D", "kind": "todo", "parent": t["id"], "snoozed_until": "2999-01-01T00:00"})
+    st = lambda i: next(x["status"] for x in pq.load_tasks() if x["id"] == i)
+    # the stopwatch on a snoozed todo: it runs, the snooze ends and the todo, its task and project go to WIP
+    pq.timer(d["id"])
+    run = [r for r in pq.load_records() if not r["end"]]
+    assert len(run) == 1 and run[0]["item"] == d["id"] and run[0]["plan"] == ""
+    assert (st(d["id"]), st(t["id"]), st(p["id"])) == ("WIP", "WIP", "WIP") and not pq.load_tasks()[2]["snoozed_from"]
+    # moved back by hand, it stays there; starting another item stops the first (a sub-second record isn't kept)
+    pq.upsert({"id": d["id"], "status": "Ready"})
+    pq.timer(t["id"])
+    assert [r["item"] for r in pq.load_records() if not r["end"]] == [t["id"]] and st(d["id"]) == "Ready"
+    pq.timer("")
+    assert all(r["end"] for r in pq.load_records())
+    for bad in ("nope", None):
+        try: pq.timer(bad) if bad else pq.save_record({"item": "nope", "start": "2026-01-01T10:00", "end": "2026-01-01T11:00"}); assert False
+        except ValueError as e: assert str(e) == "invalid_item"
+    # calendar blocks: validated; after now = planned (no move to WIP), before now = time spent (moves it)
+    for bad in ({"start": "2026-01-01T11:00", "end": "2026-01-01T10:00"}, {"start": "x", "end": "2026-01-01T10:00"},
+                {"start": "2026-01-01T10:00", "end": ""}, {"start": "2026-01-01T10:00+08:00", "end": "2026-01-01T11:00"}, {"id": "missing"}):
+        try: pq.save_record({"item": d["id"], **bad}); assert False, bad
+        except ValueError as e: assert str(e) == "invalid_time_record", bad
+    plan = pq.save_record({"item": d["id"], "start": "2999-01-01T10:00", "end": "2999-01-01T11:30", "note": " sketch "})
+    assert plan["plan"] == "1" and plan["start"] == "2999-01-01T10:00:00" and plan["note"] == "sketch" and st(d["id"]) == "Ready"
+    plan = pq.save_record({"id": plan["id"], "note": "lines"})  # an edit keeps it planned
+    assert plan["plan"] == "1" and plan["end"] == "2999-01-01T11:30:00"
+    pq.save_settings({**pq.load_settings(), "records_to_wip": False})
+    pq.save_record({"id": plan["id"], "start": "2026-01-01T10:00", "end": "2026-01-01T11:00"})  # moved into the past: now time spent
+    assert next(r for r in pq.load_records() if r["id"] == plan["id"])["plan"] == "" and st(d["id"]) == "Ready"  # setting off: stays
+    # deleting an item deletes its records; a synced one leaves its event to be deleted at the next sync
+    recs = pq.load_records()
+    for r in recs: r["gcal_id"] = "ev" + r["id"]
+    pq.save_records(recs)
+    pq.delete_task(t["id"], "delete")
+    assert pq.load_records() == [] and sorted(e for _, e in pq.gload()["trash"]) == sorted("ev" + r["id"] for r in recs)
+
+def test_google_calendar_jobs_and_config():
+    _sandbox()
+    words = {"gcal_spent": "Spent", "gcal_planned": "Planned"}
+    p = pq.upsert({"title": "Proj", "kind": "project"})
+    t = pq.upsert({"title": "Paint", "kind": "task", "parent": p["id"], "emoji": "🎨"})
+    r = pq.save_record({"item": t["id"], "start": "2026-03-01T10:00", "end": "2026-03-01T11:00", "note": "base"})
+    pq.timer(t["id"])  # running: not sent until it stops
+    (rid, cal, ev, body, h), = pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")
+    assert (rid, cal, ev) == (r["id"], "primary", "") and body["summary"] == "🎨 Paint" and body["description"] == "Spent\nProj\nbase"
+    assert body["start"]["dateTime"].startswith("2026-03-01T10:00:00") and body["start"]["dateTime"][19] in "+-"  # local offset added
+    recs = pq.load_records()
+    for x in recs:
+        if x["id"] == rid: x["gcal_id"], x["gcal_hash"] = "ev1", h
+    pq.save_records(recs)
+    assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary") == []  # unchanged: nothing to send
+    pq.upsert({"id": p["id"], "title": "Proj 2"})  # renaming a parent changes the event: sent again, to the same event
+    assert [(j[0], j[2]) for j in pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")] == [(rid, "ev1")]
+    # settings: the secret is kept when left blank and never shown; another calendar moves the events
+    pq.google_config({"client_id": "cid", "client_secret": "S3CRET", "calendar_id": ""})
+    pq.google_config({"client_id": "cid", "client_secret": "", "calendar_id": "x@group.calendar.google.com"})
+    g, s = pq.gload(), pq.google_status()
+    assert g["client_secret"] == "S3CRET" and "S3CRET" not in json.dumps(s) and s["calendar_id"] == "x@group.calendar.google.com" and not s["connected"]
+    assert g["trash"] == [["primary", "ev1"]] and all(not x["gcal_id"] for x in pq.load_records())
+    for bad in ({"client_id": "a b"}, {"calendar_id": "x" * 301}, {"client_id": 5}, []):
+        try: pq.google_config(bad); assert False, bad
+        except ValueError as e: assert str(e) == "invalid_google"
+    # signing in builds Google's address with PKCE; a return that we didn't start is refused
+    u = urllib.parse.urlsplit(pq.google_auth_url(8765)); q = urllib.parse.parse_qs(u.query)
+    assert u.netloc == "accounts.google.com" and q["redirect_uri"] == ["http://127.0.0.1:8765/oauth/google"] and q["code_challenge_method"] == ["S256"]
+    pq.google_finish("state=forged&code=x", 8765)
+    assert pq.google_status()["error"] == "google_state" and not pq.google_status()["connected"]
+    pq.google_sync()  # not connected: does nothing, touches no network
+    # wrong shapes are refused with a code, not a crash; the page can't choose a new item's id
+    for bad in ([], {"id": "nope", "title": "x"}):
+        try: pq.upsert(bad); assert False, bad
+        except ValueError as e: assert str(e) == "invalid_task"
+    try: pq.clean_settings({**pq.DEFAULT_SETTINGS, "title_order": [["title"]]}); assert False
+    except ValueError as e: assert str(e) == "invalid_title_order"
+    # planned work carries its reminder to Google; time spent and old records ("") don't
+    pl = pq.save_record({"item": t["id"], "start": "2999-01-01T10:00", "end": "2999-01-01T11:00", "remind": "30"})
+    off = pq.save_record({"item": t["id"], "start": "2999-01-02T10:00", "end": "2999-01-02T11:00", "remind": "off"})
+    by = {j[0]: j[3] for j in pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")}
+    assert by[pl["id"]]["reminders"] == {"useDefault": False, "overrides": [{"method": "popup", "minutes": 30}]}
+    assert by[off["id"]]["reminders"] == {"useDefault": False, "overrides": []} and "reminders" not in by[rid]
+    for bad in ("-5", "x", "40321"):
+        try: pq.save_record({"id": pl["id"], "remind": bad}); assert False, bad
+        except ValueError as e: assert str(e) == "invalid_time_record"
