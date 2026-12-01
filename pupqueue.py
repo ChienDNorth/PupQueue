@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.2.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.2.1", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
@@ -853,7 +853,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(302, b"", headers={"Location": url}) if url else self._send(400, {"error": "invalid_google"})
         elif p == "/oauth/google":
             google_finish(urlsplit(self.path).query, self.server.server_port)
-            self._send(302, b"", headers={"Location": "/settings#calendar:set-google"})
+            self._send(302, b"", headers={"Location": "/settings#calendars:set-google"})
         elif m := re.fullmatch(r"/locales/([a-z\-]+)\.json", p):
             self._file(ROOT / "locales" / f"{m[1]}.json", "application/json")
         elif p.startswith("/photos/"):

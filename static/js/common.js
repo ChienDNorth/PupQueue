@@ -298,6 +298,7 @@ const payIcon = n => {
 };
 // [category, element id to jump to, label]; the open category lists its items under it, and search looks through all of them
 const setItems = () => [
+  ["calendars", "set-google", "google_calendar"],
   ["display", "sth", "theme"],
   ["display", "set-anim", "animations"],
   ["display", "set-kcol", "kind_colors"],
@@ -309,7 +310,6 @@ const setItems = () => [
   ["board", "set-completed", "completed_limit"],
   ["board", "set-todos", "todos_on_board"],
   ["calendar", "set-rwip", "records_to_wip"],
-  ["calendar", "set-google", "google_calendar"],
   ["newtask", "sdp", "default_priority"],
   ["newtask", "sdt", "default_due_time"],
   ["newtask", "set-ready", "ready_priorities"],
@@ -825,6 +825,17 @@ $("#watch").onchange = e => { // the button says what it will do
   }
   if (f) $("[type=submit]", f).textContent = "✓ " + t(f.log.checked ? "blk_log" : f.done?.checked ? "mark_done" : "watch_discard");
 };
+$("#watch").onkeydown = e => { // Enter in the time sets it and moves to the button; only Enter on the button logs
+  if (e.key != "Enter" || e.target.tagName != "INPUT") return;
+  e.preventDefault();
+  if (e.target.name != "dur") return;
+  const f = e.target.form,
+    secs = parseClock(e.target.value);
+  $(".ferr", f).textContent = secs ? "" : t("err_watch_time");
+  if (!secs) return;
+  e.target.value = clock(secs);
+  $("[type=submit]", f).focus();
+};
 $("#watch").onsubmit = async e => {
   e.preventDefault();
   const f = e.target,
@@ -839,10 +850,13 @@ $("#watch").onsubmit = async e => {
   if (!log && !confirm(t("confirm_watch_discard"))) return;
   try {
     if (log) {
-      const end = new Date(+new Date(r.start) + secs * 1000);
+      const end = new Date(review().at), // it ends when Stop was pressed; a corrected time moves the start
+        start = new Date(end - secs * 1000),
+        iso = d => `${localISO(d)}:${pad(d.getSeconds())}`;
       await api("POST", "/api/records", {
         id: r.id,
-        end: `${localISO(end)}:${pad(end.getSeconds())}`
+        start: iso(start),
+        end: iso(end)
       });
     } else await api("DELETE", "/api/records/" + r.id);
     endReview();

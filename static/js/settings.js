@@ -176,7 +176,8 @@ function page(m) {
     `<div class="settings"><h3>${title}${hint?tip(hint):""}</h3>${body}</div>`;
   const tipChk = (id, on, label, hint) =>
     `<div class="chkrow"><label class="chk"><input type="checkbox" id="${id}" ${on?"checked":""} aria-describedby="${id}-tip"> ${label}</label>${tip(hint,id+"-tip")}</div>`; // the checkbox is described by the hint too
-  const pane = {
+  const pane = { // the order here is the order of the list: Calendars first, so linking Google Calendar is easy to find
+    calendars: () => card(t("google_calendar"), googleCard(), t("google_hint")),
     display: () => card(t("theme"),
         `<select id="sth" aria-label="${t("theme")}">${["auto","light","dark"].map(v=>opt(v,t("theme_"+v),s.theme)).join("")}</select>`
         ) +
@@ -203,8 +204,7 @@ function page(m) {
       card(kt("todos_on_board"), tipChk("set-todos", s.todos_on_board, kt(
         "todos_on_board_on"), kt("todos_on_board_hint"))),
     calendar: () => card(t("records_to_wip"), tipChk("set-rwip", s.records_to_wip, t(
-        "records_to_wip_on"), kt("records_to_wip_hint"))) +
-      card(t("google_calendar"), googleCard(), t("google_hint")),
+        "records_to_wip_on"), kt("records_to_wip_hint"))),
     newtask: () => card(t("default_priority"),
         `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,p,s.default_priority)).join("")}</select>`
         ) +
@@ -369,6 +369,8 @@ function page(m) {
     $("#set-rwip").onchange = e => saveSettings({
       records_to_wip: e.target.checked
     });
+  }
+  if (stab == "calendars") {
     $("#gsave").onclick = async () => {
       try {
         await api("POST", "/api/google", {

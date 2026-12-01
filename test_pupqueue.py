@@ -1,4 +1,4 @@
-import csv, http.client, json, re, tempfile, threading, urllib.parse, urllib.request, uuid
+import base64, csv, hashlib, http.client, io, json, re, tempfile, threading, urllib.error, urllib.parse, urllib.request, uuid
 from pathlib import Path
 import pupqueue as pq
 
@@ -556,3 +556,73 @@ def test_google_calendar_jobs_and_config():
     for bad in ("-5", "x", "40321"):
         try: pq.save_record({"id": pl["id"], "remind": bad}); assert False, bad
         except ValueError as e: assert str(e) == "invalid_time_record"
+
+
+def test_google_link_with_a_fake_google():
+    """The whole Google Calendar link against a stand-in for Google: sign-in, copy, change, token refresh, delete, revoked access."""
+    _sandbox()
+    calls, events, fail, auth = [], {}, {}, {}
+
+    def fake(method, url, token=None, body=None, form=None):
+        calls.append((method, url, token))
+        if url == pq.GOOGLE_TOKEN:
+            if fail.get("token"):
+                raise urllib.error.HTTPError(url, fail["token"], "denied", {}, io.BytesIO(b""))
+            if form["grant_type"] == "authorization_code":  # PKCE: the verifier must match the challenge sent to the sign-in page
+                assert base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).rstrip(b"=").decode() == auth["challenge"]
+                assert form["code"] == "c0de" and form["redirect_uri"] == "http://127.0.0.1:8765/oauth/google" and form["client_secret"] == "sec"
+                return {"access_token": "A1", "refresh_token": "R1", "expires_in": 3600}
+            assert form["refresh_token"] == "R1"
+            return {"access_token": "A2", "expires_in": 3600}
+        assert token in ("A1", "A2") and url.startswith("/calendars/primary/events")
+        if method == "POST":
+            events[f"ev{len(calls)}"] = body
+            return {"id": f"ev{len(calls)}"}
+        eid = url.rsplit("/", 1)[1]
+        if method == "PATCH":
+            events[eid] = body
+        else:
+            del events[eid]
+        return {}
+
+    real, pq.google_call = pq.google_call, fake
+    try:
+        pq.google_config({"client_id": "cid", "client_secret": "sec", "calendar_id": ""})
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(pq.google_auth_url(8765)).query)
+        auth["challenge"] = q["code_challenge"][0]
+        assert q["access_type"] == ["offline"] and q["scope"] == [pq.GOOGLE_SCOPE]
+        pq.google_finish(urllib.parse.urlencode({"state": q["state"][0], "code": "c0de"}), 8765)
+        st = pq.google_status()
+        assert st["connected"] and not st["error"] and "R1" not in json.dumps(st)  # tokens never reach the page
+        # a record is copied once; nothing is sent again while it is unchanged
+        t = pq.upsert({"title": "Paint", "kind": "task"})
+        r = pq.save_record({"item": t["id"], "start": "2026-03-01T10:00", "end": "2026-03-01T11:00"})
+        pq.google_sync()
+        (eid, body), = events.items()
+        assert body["summary"] == "Paint" and pq.load_records()[0]["gcal_id"] == eid and pq.google_status()["synced"]
+        n = len(calls)
+        pq.google_sync()
+        assert len(calls) == n
+        # a change after the access token ran out: a new token is fetched and the same event is updated
+        pq.save_record({"id": r["id"], "note": "lines"})
+        g = pq.gload(); g["expires"] = 0; pq.gsave(g)
+        pq.google_sync()
+        assert list(events) == [eid] and events[eid]["description"].endswith("lines") and calls[-1][0] == "PATCH" and calls[-1][2] == "A2"
+        # deleting the record deletes the event
+        pq.drop_records(lambda x: True)
+        pq.google_sync()
+        assert events == {} and pq.gload()["trash"] == []
+        # access withdrawn in the Google account: shown as "connect again", and nothing is lost
+        g = pq.gload(); g["expires"] = 0; pq.gsave(g)
+        fail["token"] = 401
+        pq.save_record({"item": t["id"], "start": "2026-03-02T10:00", "end": "2026-03-02T11:00"})
+        pq.google_sync()
+        st = pq.google_status()
+        assert st["error"] == "google_reconnect" and not st["connected"] and len(pq.load_records()) == 1 and not pq.load_records()[0]["gcal_id"]
+        # a sign-in Google refuses is reported, not crashed on
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(pq.google_auth_url(8765)).query)
+        fail["token"] = 400
+        pq.google_finish(urllib.parse.urlencode({"state": q["state"][0], "code": "c0de"}), 8765)
+        assert pq.google_status()["error"] == "google_failed" and not pq.google_status()["connected"]
+    finally:
+        pq.google_call = real

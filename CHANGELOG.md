@@ -1,4 +1,9 @@
 # Changelog
+## v5.2.1
+- Stopwatch check: Enter in the time box only sets the time (1h becomes 01:00:00) and moves to the Log work button; pressing Enter again logs it. Enter on a checkbox no longer logs.
+- Logging from the stopwatch keeps the time Stop was pressed as the end; a corrected time spent moves the start back (Stop at 3:00 PM with 1h logs 2:00–3:00 PM).
+- New Calendars category at the top of Settings, where Google Calendar is linked. "Time & calendar" is now called "Time records". Coming back from Google's sign-in opens Calendars.
+- Icons come in three sizes used everywhere: small next to text and in labelled buttons, medium for stand-alone icons (type circle, settings gear, arrows), large for the round ▶ / ■ / ✓ buttons. The priority bars match their label, and the buttons at the bottom of Board cards stay on one line.
 ## v5.2.0
 - Stopping the stopwatch no longer saves the time straight away. The "Working on" card shows the time spent so you can correct it, written any way you like (1h, 1h30min, 1.5h, 90 for minutes, 1:30 or 01:30:00; it is shown back as 01:30:00), choose Log work and/or Mark done, then confirm. The 🗑 button throws the time away. Until you confirm, nothing is saved, the card stays when you go to another page, and another item can't be started.
 - Safety: the server answers a request of the wrong shape with an error instead of dropping it, and a hand-edited settings.json with a wrong value no longer stops the app from loading. Photos over 50 MB are refused before they are read. Another website can no longer cancel a Google sign-in in progress, and the page can no longer choose the id of a new item.
