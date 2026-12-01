@@ -70,7 +70,7 @@ def test_storage_and_api():
     with urllib.request.urlopen(base + "/" + p.removeprefix("task_records/")) as r:
         assert r.read() == b"img" and r.headers["Content-Type"] == "image/png"
     # every page has its own address and loads its own script; files outside the fixed list are not served
-    for page in ("queue", "board", "projects", "calendar", "settings"):
+    for page in ("queue", "board", "projects", "calendar", "insights", "settings"):
         with urllib.request.urlopen(f"{base}/{page}") as r:
             assert f'data-view="{page}"' in r.read().decode() and r.headers["Content-Type"] == "text/html; charset=utf-8"
     with urllib.request.urlopen(base + "/js/board.js") as r:
@@ -499,6 +499,16 @@ def test_time_records_stopwatch_and_wip():
     assert plan["plan"] == "1" and plan["start"] == "2999-01-01T10:00:00" and plan["note"] == "sketch" and st(d["id"]) == "Ready"
     plan = pq.save_record({"id": plan["id"], "note": "lines"})  # an edit keeps it planned
     assert plan["plan"] == "1" and plan["end"] == "2999-01-01T11:30:00"
+    # a planned block whose end has passed is logged as time spent; one still running stays planned
+    recs = pq.load_records()
+    passed = {**plan, "id": "passed1", "start": "2026-01-01T09:00:00", "end": "2026-01-01T09:30:00"}
+    ongoing = {**plan, "id": "ongoing1", "start": "2026-01-01T09:00:00"}
+    pq.save_records(recs + [{**dict.fromkeys(pq.TIME_FIELDS, ""), **x} for x in (passed, ongoing)])
+    pq.log_passed_plans()
+    flags = {r["id"]: r["plan"] for r in pq.load_records()}
+    assert (flags["passed1"], flags["ongoing1"], flags[plan["id"]]) == ("", "1", "1") and st(d["id"]) == "WIP"
+    pq.save_records(recs)
+    pq.upsert({"id": d["id"], "status": "Ready"})
     pq.save_settings({**pq.load_settings(), "records_to_wip": False})
     pq.save_record({"id": plan["id"], "start": "2026-01-01T10:00", "end": "2026-01-01T11:00"})  # moved into the past: now time spent
     assert next(r for r in pq.load_records() if r["id"] == plan["id"])["plan"] == "" and st(d["id"]) == "Ready"  # setting off: stays

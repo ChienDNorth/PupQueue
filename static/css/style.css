@@ -3049,3 +3049,294 @@ body.cdragging .blk {
   font-size: var(--fs-sm);
   cursor: pointer
 }
+
+/* insights: summary tiles, then charts and tables in panels */
+.ins {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 90rem;
+  margin: 0 auto
+}
+
+.itool,
+.ihead {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap
+}
+
+.itool h2 {
+  margin: 0;
+  font-size: var(--fs-xl)
+}
+
+.itool .sp,
+.ihead .sp {
+  flex: 1
+}
+
+.iseg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--card);
+  padding: .15rem;
+  gap: .15rem
+}
+
+.iseg button {
+  border: 0;
+  border-radius: .35rem;
+  background: none;
+  font-size: var(--fs-sm);
+  padding: .25rem .7rem
+}
+
+.iseg button:hover:not(.on) {
+  background: var(--accent-soft)
+}
+
+.iseg button.on {
+  background: var(--accent);
+  color: #fff
+}
+
+.idate {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--muted);
+  font-size: var(--fs-sm)
+}
+
+.itiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem
+}
+
+.itile,
+.ipanel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  padding: 1rem 1.2rem
+}
+
+.itile {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem
+}
+
+.itile small {
+  color: var(--muted);
+  font-size: var(--fs-sm)
+}
+
+.itile b {
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums
+}
+
+.isub,
+.delta span {
+  color: var(--muted);
+  font-size: var(--fs-xs)
+}
+
+.delta {
+  font-size: var(--fs-sm);
+  font-weight: 600
+}
+
+.delta.up {
+  color: var(--ok-fg)
+}
+
+.delta.down {
+  color: var(--bad-fg)
+}
+
+.igrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+  gap: 1rem
+}
+
+.ipanel h3 {
+  margin: 0 0 1rem;
+  font-size: var(--fs-lg);
+  font-weight: 600
+}
+
+.ihead {
+  margin-bottom: 1rem
+}
+
+.ihead h3 {
+  margin: 0
+}
+
+.iempty {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+  padding: 3rem 0;
+  margin: 0
+}
+
+/* column chart: y-axis labels on the left, a gridline per step, the x labels under the plot */
+.cc {
+  position: relative;
+  height: 15rem;
+  margin: 0 0 1.6rem 3.6rem
+}
+
+.cgridl span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line)
+}
+
+.cgridl span:first-child {
+  border-top-color: var(--muted)
+}
+
+.cgridl em {
+  position: absolute;
+  right: calc(100% + .5rem);
+  transform: translateY(-50%);
+  color: var(--muted);
+  font: var(--fs-xs)/1 system-ui, sans-serif;
+  font-style: normal;
+  white-space: nowrap
+}
+
+.ccols {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 100%
+}
+
+.ccol {
+  position: relative;
+  border-radius: .3rem
+}
+
+.ccol:hover,
+.ccol:focus-visible {
+  background: var(--accent-soft)
+}
+
+.ccol i {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(70%, 2.6rem);
+  background: var(--pc);
+  border-radius: 4px 4px 0 0
+}
+
+.ccol small {
+  position: absolute;
+  top: calc(100% + .35rem);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap
+}
+
+.itip {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--fg);
+  color: var(--bg);
+  border-radius: .45rem;
+  padding: .35rem .6rem;
+  box-shadow: var(--shadow)
+}
+
+.itip[hidden] {
+  display: none
+}
+
+.itip small {
+  font-size: var(--fs-xs);
+  opacity: .8
+}
+
+.itip b {
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums
+}
+
+/* tables: numbers right-aligned; the share column holds a bar sized to the top row */
+.itab {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums
+}
+
+.itab th,
+.itab td {
+  padding: .5rem .4rem;
+  text-align: right;
+  border-bottom: 1px solid var(--line)
+}
+
+.itab thead th {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: var(--fs-xs)
+}
+
+.itab tr> :first-child {
+  text-align: left;
+  font-weight: 500
+}
+
+.itab tbody tr:last-child> * {
+  border-bottom: 0
+}
+
+.itab .ishare {
+  width: 40%;
+  text-align: left
+}
+
+.ishare b {
+  display: inline-block;
+  width: 3rem;
+  text-align: right;
+  font-weight: 600
+}
+
+.hbar {
+  display: inline-block;
+  width: calc(100% - 3.5rem);
+  height: .6rem;
+  vertical-align: middle;
+  background: var(--accent-soft);
+  border-radius: 4px
+}
+
+.hbar i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--pc);
+  border-radius: 4px
+}

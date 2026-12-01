@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.3.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.0", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
@@ -45,8 +45,8 @@ DEFAULT_SETTINGS = {
 }
 TIME_FIELDS = ["id", "item", "start", "end", "plan", "note", "remind", "gcal_id", "gcal_hash"]  # end "" = the stopwatch runs; plan "1" = planned, not worked yet; remind = minutes before, "off" or "" (Google's default)
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
-PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/settings": "settings"}  # address -> static/<name>.html
-ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "settings")}}  # a fixed list: no other file can be asked for
+PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/insights": "insights", "/settings": "settings"}  # address -> static/<name>.html
+ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "insights", "settings")}}  # a fixed list: no other file can be asked for
 FINISHED_DIR = "finished_task_photos"  # inside the photos folder
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
@@ -435,6 +435,21 @@ def wake_snoozed():
         save_tasks(tasks)
 
 
+def log_passed_plans():
+    """Planned blocks whose end has passed become time spent, as if logged by hand."""
+    recs, now = load_records(), now_s()
+    done = [r for r in recs if r["plan"] and r["end"] <= now]
+    if not done:
+        return
+    ensure_writable()
+    for r in done:
+        r["plan"] = ""
+    save_records(recs)
+    for item in {r["item"] for r in done}:
+        to_wip(item)
+    GSYNC.set()  # the Google event changes from planned to spent
+
+
 def now_s():
     return datetime.now().isoformat(timespec="seconds")
 
@@ -508,7 +523,7 @@ def save_record(data):
     r["note"] = r["note"].strip()[:500]
     if r["remind"] not in ("", "off") and not (r["remind"].isdigit() and int(r["remind"]) <= 40320):  # Google allows up to 4 weeks
         raise ValueError("invalid_time_record")
-    if not old or old["start"] != r["start"]:  # a planned block whose time passes stays planned until it is moved
+    if not old or old["start"] != r["start"]:  # a planned block whose end passes is logged by log_passed_plans
         r["plan"] = "1" if r["start"] > now_s() else ""
     r["id"] = r["id"] or uuid.uuid4().hex[:8]
     ensure_writable()
@@ -857,6 +872,7 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/state":
             with DATA_LOCK:  # build under the lock, send outside it so a slow browser can't stall saves
                 wake_snoozed()
+                log_passed_plans()
                 fin = finished_photos()
                 state = {"tasks": [view(t) for t in load_tasks()], "settings": load_settings(),
                          "records": [record_view(r) for r in load_records()], "google": google_status(),
