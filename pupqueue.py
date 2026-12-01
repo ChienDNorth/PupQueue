@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-VERSION, AUTHOR, YEAR = "3.4.2", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "4.0.0", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
@@ -43,6 +43,8 @@ DEFAULT_SETTINGS = {
     "project_order": "due",  # Projects page: priority first, then "due" date or the dragged order ("priority"); "hand" = the dragged order only
 }
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
+PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/settings": "settings"}  # address -> static/<name>.html
+ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "settings")}}  # a fixed list: no other file can be asked for
 FINISHED_DIR = "finished_task_photos"  # inside the photos folder
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
@@ -471,8 +473,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         p = self.path.split("?")[0]
-        if p == "/":
-            self._file(ROOT / "static" / "index.html", "text/html")
+        if p in PAGES:
+            self._file(ROOT / "static" / f"{PAGES[p]}.html", "text/html")
+        elif p in ASSETS:
+            self._file(ROOT / "static" / p[1:], ASSETS[p])
         elif p == "/logo.png":
             self._file(ROOT / "static" / "logo.png", "image/png")
         elif p == "/api/state":
