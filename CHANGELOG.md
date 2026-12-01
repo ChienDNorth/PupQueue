@@ -1,4 +1,14 @@
 # Changelog
+## v5.3.0
+- Calendar page: events from your linked Google Calendar now show next to your time records, timed ones as light-blue blocks in the day and all-day ones under the date. They are read-only here; click one to open it in Google Calendar. PupQueue's own copied events aren't shown twice.
+- Calendar page: clicking a time record or planned block opens its item's details panel, like on the Queue. To change or delete the record itself, click it under Time records there (dragging it on the calendar still works too).
+- Log work everywhere: a "+ Log work" button on every card (next to Mark done) and next to Time spent in the details panel opens the Log work window for that item, on any page.
+- Details panel: Estimate and Due in the Time section can be changed by clicking them, like Basic information.
+- Cards always show Time spent next to Estimate (0min when nothing is logged yet; planned blocks don't count). Price, Estimate and Time spent sit in one row with the due date on its own row below, so the card is less crowded.
+- Events copied to Google Calendar now carry the item's basics under the note: its type (project, task or todo), status, priority, due date, drawing type, client name and other information.
+## v5.2.2
+- Linking Google Calendar is simpler: six short steps, each with a button that opens the exact Google page. Instead of copying the client ID and secret, upload the file Google offers to download (typing them by hand is still possible). The "Publish app" step is highlighted, because an app left in Testing is signed out by Google every 7 days; once published, the link lasts until you disconnect. When connected, the steps fold away.
+- Settings opens on Calendars the first time.
 ## v5.2.1
 - Stopwatch check: Enter in the time box only sets the time (1h becomes 01:00:00) and moves to the Log work button; pressing Enter again logs it. Enter on a checkbox no longer logs.
 - Logging from the stopwatch keeps the time Stop was pressed as the end; a corrected time spent moves the start back (Stop at 3:00 PM with 1h logs 2:00–3:00 PM).

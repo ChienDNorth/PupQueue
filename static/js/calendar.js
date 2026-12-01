@@ -22,15 +22,41 @@ const calDays = () => {
     from = cv.mode == "day" ? d : addDays(d, -((d.getDay() - (L.week_start | 0) + 7) % 7));
   return [...Array(cv.mode == "day" ? 1 : 7)].map((_, i) => addDays(from, i));
 };
-// the parts of the records inside one day (a record past midnight shows in both days); the running one ends now
+let GE = {
+  key: "",
+  list: []
+}; // the linked Google Calendar's own events for the days shown, fetched once per range (a reload fetches them again)
+async function gFetch(days) {
+  const key = dkey(days[0]) + "/" + days.length;
+  if (!S.google.connected || GE.key == key) return;
+  GE = {
+    key,
+    list: []
+  };
+  try {
+    const list = await api("GET", `/api/google/events?from=${dkey(days[0])}T00:00&to=${dkey(addDays(days.at(-1), 1))}T00:00`);
+    if (GE.key != key) return; // moved to other days meanwhile
+    GE.list = list;
+    render();
+  } catch (er) {
+    flash(er.message, true);
+  }
+}
+// the parts of the records (and timed Google events) inside one day (a record past midnight shows in both days); the running one ends now
 const segsOn = d => {
   const a = d.getTime(),
     b = addDays(d, 1).getTime();
-  return R.map(r => ({
+  return [...R.map(r => ({
       r,
       s: new Date(r.start).getTime(),
       e: r.end ? new Date(r.end).getTime() : Date.now()
-    })).filter(g => g.s < b && g.e > a)
+    })), ...GE.list.filter(g => !g.all_day).map(g => ({
+      r: {
+        g
+      },
+      s: new Date(g.start).getTime(),
+      e: new Date(g.end).getTime()
+    }))].filter(g => g.s < b && g.e > a)
     .map(g => ({
       ...g,
       a: Math.max(g.s, a),
@@ -73,20 +99,29 @@ function blk(g) {
   const x = T.find(y => y.id == g.r.item),
     d0 = new Date(g.a).setHours(0, 0, 0, 0),
     when = g.r.end ? span(g.s, g.e) : `${hm(g.s)} – ${t("blk_running")}`,
-    name = x ? x.title : "?";
+    name = x ? x.title : "?",
+    pos = `top:${(g.a-d0)/36e5*HH}px;height:${Math.max(dayMs(g)/36e5*HH,14)}px;left:calc(${g.lane} * 100% / ${g.n});width:calc(100% / ${g.n} - 3px)`;
+  if (g.r.g) return gev(g.r.g, pos, span(g.s, g.e)); // read-only here: it opens in Google Calendar
   return `<button type="button" class="blk ${g.r.plan?"plan":""} ${g.r.end?"":"run"}" data-r="${g.r.id}" aria-label="${esc(`${x?kname(x.kind)+": ":""}${name}, ${when}${g.r.plan?", "+t("planned"):""}`)}" title="${esc(name+(g.r.note?"\n"+g.r.note:""))}"
-    style="top:${(g.a-d0)/36e5*HH}px;height:${Math.max(dayMs(g)/36e5*HH,14)}px;left:calc(${g.lane} * 100% / ${g.n});width:calc(100% / ${g.n} - 3px);--c:${x?S.settings.kind_colors[x.kind]:"#888"}">
+    style="${pos};--c:${x?S.settings.kind_colors[x.kind]:"#888"}">
     <b>${x?emo(x):""}${esc(name)}</b><small>${when}</small>${g.r.end&&g.b==g.e?`<i class="rz"></i>`:""}</button>`; // the resize edge sits on the part that holds the real end
 }
 
+// a Google Calendar event: a timed one is a block in the day, an all-day one (no pos) a strip under the date
+const gev = (e, pos, when) => {
+  const name = e.title || t("blk_no_title");
+  return `<a class="${pos?"blk ":""}gev" ${e.link?`href="${esc(e.link)}" target="_blank" rel="noopener"`:""} ${pos?`style="${pos}"`:""} title="${esc(name)}" aria-label="${esc(`${t("google_calendar")}: ${name}${when?", "+when:""}`)}"><b>${esc(name)}</b>${when?`<small>${when}</small>`:""}</a>`;
+};
+
 function page(m) {
+  gFetch(calDays());
   const days = calDays(),
     today = dkey(new Date()),
     cols = days.map(d => ({
       d,
       segs: lanes(segsOn(d))
     }));
-  const tot = (segs, plan) => segs.filter(g => !!g.r.plan == plan).reduce((s, g) => s + dayMs(g), 0) / 1000,
+  const tot = (segs, plan) => segs.filter(g => !g.r.g && !!g.r.plan == plan).reduce((s, g) => s + dayMs(g), 0) / 1000,
     sum = plan => cols.reduce((s, c) => s + tot(c.segs, plan), 0);
   const title = days.length == 1 ? fmtD(days[0]) : new Intl.DateTimeFormat(loc(), {
     year: "numeric",
@@ -99,7 +134,7 @@ function page(m) {
     <h2>${esc(title)}</h2>${tip(kt("cal_info"),undefined,0,"calendar:set-rwip")}<span class="sp"></span>
     <span class="count">${t("time_spent")} ${fmtSecs(sum(false))} · ${t("planned")} ${fmtSecs(sum(true))}</span>
     ${sl("cmode",[["day",t("cal_day")],["week",t("cal_week")]],cv.mode)}<button type="button" class="primary" id="cadd">+ ${t("cal_add")}</button></div>
-    <div class="cgrid" style="--n:${days.length};--hh:${HH}px"><div class="chead"><div></div>${cols.map(({d,segs})=>`<div class="${dkey(d)==today?"today":""}"><small>${esc(d.toLocaleDateString(loc(),{weekday:"short"}))}</small><b>${d.getDate()}</b><small class="dim">${tot(segs,false)?fmtSecs(tot(segs,false)):"&nbsp;"}</small></div>`).join("")}</div>
+    <div class="cgrid" style="--n:${days.length};--hh:${HH}px"><div class="chead"><div></div>${cols.map(({d,segs})=>`<div class="${dkey(d)==today?"today":""}"><small>${esc(d.toLocaleDateString(loc(),{weekday:"short"}))}</small><b>${d.getDate()}</b><small class="dim">${tot(segs,false)?fmtSecs(tot(segs,false)):"&nbsp;"}</small>${GE.list.filter(e=>e.all_day&&e.start<=dkey(d)&&dkey(d)<e.end).map(e=>gev(e)).join("")}</div>`).join("")}</div>
     <div class="cbody" id="cbody"><div class="chours">${[...Array(24)].map((_,h)=>`<span>${h?hS(h,0):""}</span>`).join("")}</div>
     ${cols.map(({d,segs})=>`<div class="cday" data-d="${dkey(d)}">${dkey(d)==today?`<i class="cnow" style="top:${nowTop}px"></i>`:""}${segs.map(blk).join("")}</div>`).join("")}</div></div></div>`;
   const cb = $("#cbody"),
@@ -162,7 +197,7 @@ const when = (col, min) => {
 };
 // mouse: drag on an empty spot to add time, drag a block to move it, drag its bottom edge to change its end. Touch scrolls; tapping still works
 function calDown(e) {
-  if (e.button || e.pointerType != "mouse") return;
+  if (e.button || e.pointerType != "mouse" || e.target.closest(".gev")) return;
   const b = e.target.closest(".blk"),
     r = b && R.find(z => z.id == b.dataset.r),
     p = at(e);
@@ -249,12 +284,9 @@ document.addEventListener("keydown", e => {
 });
 
 function calClick(e) {
-  if (dragged) return;
+  if (dragged || e.target.closest(".gev")) return; // the link opens it in Google Calendar
   const b = e.target.closest(".blk");
-  if (b) {
-    const r = R.find(z => z.id == b.dataset.r);
-    return r.end ? openBlk(r) : pick(r.item); // the running one: its item's details, with the stopwatch button
-  }
+  if (b) return pick(R.find(z => z.id == b.dataset.r).item); // its item's details; the record itself opens from Time records there
   const col = e.target.closest(".cday"),
     p = col && at(e);
   if (!p) return;
@@ -264,157 +296,4 @@ function calClick(e) {
     start: when(col, a),
     end: when(col, a + 60)
   });
-}
-
-// add or change one block: which item, from, to, a note. Saved times are minutes, so an unchanged field is left out to keep its seconds
-function openBlk(r) {
-  const d = $("#blk"),
-    f = $("#bform"),
-    s0 = localISO(new Date(r.start)),
-    e0 = localISO(new Date(r.end));
-  const walk = (l, lv) => l.flatMap(y => [
-    [y, lv], ...walk(pord(kidsOf(y.id)), lv + 1)
-  ]);
-  const items = [...walk(pord(T.filter(y => y.kind == "project")), 0), ...walk(pord(looseItems()), 0)]
-    .filter(([y]) => y.status != "Completed" || y.id == r.item);
-  const ids = new Map(); // what the search box shows -> item id; a repeated title gets a number
-  for (const [y] of items) {
-    let v = y.title;
-    for (let n = 2; ids.has(v); n++) v = `${y.title} (${n})`;
-    ids.set(v, y.id);
-  }
-  const named = [...ids].map(([v, id]) => [v, T.find(y => y.id == id)]),
-    REMIND = ["off", 0, 5, 10, 15, 30, 60, 120, 1440],
-    rem0 = r.remind || "30";
-  let fresh = false; // true = the title makes a new task instead of picking an existing item
-  f.innerHTML = `<div class="dhead"><h2 id="bttl"></h2></div>
-  <div class="dbody"><section class="sec">
-    <div class="fld"><span>${t("title")}</span><div style="display:flex;gap:.4rem"><div class="cbx"><input name="what" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="blist" value="${esc(named.find(([,y])=>y.id==r.item)?.[0]||"")}" autocomplete="off"><div id="blist" role="listbox" class="hide"></div></div><button type="button" id="bfresh" aria-pressed="false"></button></div><em class="ferr"></em></div>
-    <div class="grid" style="margin-top:.7rem"><div class="fld"><span>${t("blk_start")}</span>${dtField("start",s0,"now")}</div>
-    <div class="fld"><span>${t("blk_end")}</span>${dtField("end",e0,"now")}<em class="ferr"></em></div></div>
-    <label class="fld" id="brem" style="margin-top:.7rem"><span>${t("blk_remind")}</span><select name="remind">${REMIND.map(m=>`<option value="${m}" ${m==rem0?"selected":""}>${m=="off"?t("remind_off"):m?t("remind_before").replace("{t}",fmtDur(m)):t("remind_start")}</option>`).join("")}</select></label>
-    <label class="fld" style="margin-top:.7rem"><span>${t("notes")}</span><input name="note" maxlength="500" value="${esc(r.note)}" autocomplete="off"></label>
-  </section></div>
-  <div class="dfoot">${r.id?`<button type="button" class="danger" id="bdel" style="margin-right:auto">${t("delete")}</button>`:""}<button type="button" id="bcx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
-  f.querySelectorAll(".dt").forEach(bindDt);
-  const E = n => f.elements[n],
-    setErr = (n, m) => {
-      const fl = E(n).closest(".fld");
-      fl.classList.toggle("bad", !!m);
-      $(".ferr", fl).textContent = m || "";
-    };
-  E("what").setAttribute("aria-label", t("title"));
-  const fb = $("#bfresh"),
-    isPlan = () => r.id && E("start").value == s0 ? !!r.plan : new Date(E("start").value) > new Date(), // like the server: a block that starts after now is planned
-    refresh = () => {
-      fb.textContent = t(fresh ? "blk_find_work" : "blk_new_work");
-      fb.setAttribute("aria-pressed", fresh);
-      if (fresh) list(false);
-      $("#bttl").textContent = t(r.id ? "blk_edit" : isPlan() ? "blk_plan" : "blk_log");
-      $("#brem").classList.toggle("hide", !isPlan());
-    };
-  fb.onclick = () => {
-    fresh = !fresh;
-    refresh();
-    E("what").focus();
-  };
-  // the title search: a list in the app's style that stays open while typing; closes on a pick, Escape or leaving the field
-  const inp = E("what"),
-    bl = $("#blist");
-  let hits = [],
-    act = -1;
-  function list(open) {
-    const q = inp.value.trim().toLowerCase();
-    hits = named.filter(([v]) => v.toLowerCase().includes(q));
-    act = Math.min(act, hits.length - 1);
-    bl.innerHTML = hits.map(([v, y], i) => {
-      const p = T.find(z => z.id == y.parent);
-      return `<div role="option" id="bo${i}" data-i="${i}" aria-selected="${i==act}"><b>${esc(v)}</b><small>${esc(kname(y.kind)+(p?" · "+p.title:""))}</small></div>`;
-    }).join("") || `<div class="none">${t("blk_no_match")}</div>`;
-    bl.classList.toggle("hide", !open);
-    inp.setAttribute("aria-expanded", open);
-    act >= 0 && open ? inp.setAttribute("aria-activedescendant", "bo" + act) : inp.removeAttribute("aria-activedescendant");
-    $("#bo" + act)?.scrollIntoView({block: "nearest"});
-  }
-  const choose = i => {
-    inp.value = hits[i][0];
-    list(false);
-  };
-  inp.oninput = () => {
-    act = 0; // Enter takes the best match
-    list(!fresh);
-  };
-  inp.onclick = () => fresh || list(true);
-  inp.onblur = () => list(false);
-  bl.onmousedown = e => { // mousedown, before the field loses focus
-    e.preventDefault();
-    const o = e.target.closest("[data-i]");
-    if (o) choose(+o.dataset.i);
-  };
-  inp.onkeydown = e => {
-    if (fresh) return;
-    const open = !bl.classList.contains("hide");
-    if (e.key == "ArrowDown" || e.key == "ArrowUp") {
-      e.preventDefault();
-      if (open && hits.length) act = e.key == "ArrowDown" ? (act + 1) % hits.length : (act > 0 ? act : hits.length) - 1;
-      list(true);
-    } else if (open && e.key == "Enter" && act >= 0) {
-      e.preventDefault(); // pick, don't save yet
-      choose(act);
-    } else if (open && e.key == "Escape") {
-      e.preventDefault(); // close the list, not the window
-      e.stopPropagation();
-      list(false);
-    }
-  };
-  f.onclick = f.onchange = refresh; // the date pickers change their hidden field on a click
-  refresh();
-  $("#bcx").onclick = () => d.close();
-  d.oncancel = e => { // Escape closes an open date picker first
-    const o = f.querySelectorAll(".dt .pop:not(.hide)");
-    if (o.length) {
-      e.preventDefault();
-      o.forEach(p => p.classList.add("hide"));
-    }
-  };
-  if (r.id) $("#bdel").onclick = async () => {
-    if (!confirm(t("confirm_delete_time"))) return;
-    try {
-      await api("DELETE", "/api/records/" + r.id);
-    } catch (er) {
-      flash(er.message, true);
-    }
-    d.close();
-    load();
-  };
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const v = Object.fromEntries(new FormData(f));
-    const what = v.what.trim(),
-      ok = fresh ? !!what : ids.has(what);
-    setErr("what", ok ? "" : t(fresh ? "err_title_required" : "err_invalid_item"));
-    setErr("end", v.start && v.end > v.start ? "" : t("err_invalid_time_record"));
-    if (!ok || !(v.start && v.end > v.start)) return;
-    const body = {
-      id: r.id,
-      item: ids.get(what), // the field is "what": one named "item" would hide form.elements.item()
-      note: v.note
-    };
-    if (!r.id || v.start != s0) body.start = v.start;
-    if (!r.id || v.end != e0) body.end = v.end;
-    if (isPlan()) body.remind = v.remind;
-    try {
-      if (fresh) body.item = (await api("POST", "/api/tasks", {
-        kind: "task",
-        title: what
-      })).id;
-      await api("POST", "/api/records", body);
-      d.close();
-      load();
-    } catch (er) {
-      flash(er.message, true);
-    }
-  };
-  d.showModal();
-  E("what").focus();
 }

@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.2.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.3.0", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
@@ -540,7 +540,7 @@ def record_view(r):
 
 
 # ---------- Google Calendar: finished time records and planned blocks are copied there and kept up to date ----------
-# Limitation: one way (PupQueue -> Google); showing Google events on the Calendar page would need a read scope and a merge step
+# Google's own events are only read for the Calendar page (google_events), never copied into PupQueue's records
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke"
@@ -684,8 +684,12 @@ def gcal_jobs(recs, tasks, words, cal):
         while p:
             path.insert(0, p["title"])
             p = by.get(p["parent"])
+        w = lambda k: words.get(k, k)
+        info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {t['priority']}",
+                                       t["due"] and f"{w('due_short')}: {t['due'][:16].replace('T', ' ')}") if x)]
+        info += [f"{w(k)}: {t[k]}" for k in ("type", "client_name", "notes") if t[k]]
         body = {"summary": f"{t['emoji']} {t['title']}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
-                "description": "\n".join(x for x in (words["gcal_planned" if r["plan"] else "gcal_spent"], " › ".join(path), r["note"]) if x),
+                "description": "\n".join(x for x in (words["gcal_planned" if r["plan"] else "gcal_spent"], " › ".join(path), r["note"]) if x) + "\n\n" + "\n".join(info),
                 "start": {"dateTime": aware(r["start"])}, "end": {"dateTime": aware(r["end"])},
                 "extendedProperties": {"private": {"pupqueue": r["id"]}}}
         if r["plan"] and r["remind"]:  # Google reminds; PupQueue itself doesn't
@@ -713,14 +717,34 @@ def google_token(g):
     return t["access_token"]
 
 
+def google_events(start, end):
+    """The linked calendar's events between two local times, for the Calendar page; PupQueue's own events are left out (they are records already)."""
+    try:
+        start, end = aware(start), aware(end)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_request")
+    with DATA_LOCK:
+        g = gload()
+    if not g.get("refresh_token"):
+        return []
+    cal = quote(g.get("calendar_id") or "primary", safe="")
+    # Limitation: one page of up to 2500 events, plenty for the week or day shown; follow nextPageToken if a longer range is ever asked for
+    res = google_call("GET", f"/calendars/{cal}/events?" + urlencode({"timeMin": start, "timeMax": end, "singleEvents": "true", "orderBy": "startTime", "maxResults": 2500}), google_token(g))
+    return [{"title": e.get("summary", ""), "start": e["start"].get("dateTime") or e["start"]["date"], "end": e["end"].get("dateTime") or e["end"]["date"],
+             "all_day": "date" in e["start"], "link": e.get("htmlLink", "") if e.get("htmlLink", "").startswith("https://") else ""}
+            for e in res.get("items", []) if e.get("status") != "cancelled" and not e.get("extendedProperties", {}).get("private", {}).get("pupqueue")]
+
+
 def google_sync():
     """Push new and changed records, delete removed ones. Network calls run outside DATA_LOCK so the page never waits on Google."""
     with DATA_LOCK:
         g = gload()
         if not g.get("refresh_token"):
             return
-        lang = load_settings()["language"]
-        words = json.loads((ROOT / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
+        s = load_settings()
+        words = json.loads((ROOT / "locales" / f"{s['language']}.json").read_text(encoding="utf-8"))
+        if s["agile"]:
+            words.update({f"kind_{k}": words[f"kind_{k}_agile"] for k in PARENT_KIND})
         jobs, trash = gcal_jobs(load_records(), load_tasks(), words, g.get("calendar_id") or "primary"), g.get("trash", [])
     if not jobs and not trash:
         return
@@ -851,6 +875,16 @@ class Handler(BaseHTTPRequestHandler):
             with DATA_LOCK:
                 url = google_auth_url(self.server.server_port)
             self._send(302, b"", headers={"Location": url}) if url else self._send(400, {"error": "invalid_google"})
+        elif p == "/api/google/events":
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            try:
+                self._send(200, google_events(q.get("from"), q.get("to")))
+            except urllib.error.HTTPError:
+                self._send(502, {"error": "google_failed"})
+            except ValueError as e:  # a bad range, or Google signed PupQueue out (the next sync shows it in Settings too)
+                self._send(400, {"error": str(e) if str(e) == "google_reconnect" else "invalid_request"})
+            except (OSError, KeyError):  # offline: the page just shows PupQueue's own records
+                self._send(502, {"error": "google_offline"})
         elif p == "/oauth/google":
             google_finish(urlsplit(self.path).query, self.server.server_port)
             self._send(302, b"", headers={"Location": "/settings#calendars:set-google"})

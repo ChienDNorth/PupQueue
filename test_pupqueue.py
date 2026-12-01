@@ -511,13 +511,14 @@ def test_time_records_stopwatch_and_wip():
 
 def test_google_calendar_jobs_and_config():
     _sandbox()
-    words = {"gcal_spent": "Spent", "gcal_planned": "Planned"}
+    words = {"gcal_spent": "Spent", "gcal_planned": "Planned", "kind_task": "Task", "notes": "Notes"}  # a missing word shows its key
     p = pq.upsert({"title": "Proj", "kind": "project"})
-    t = pq.upsert({"title": "Paint", "kind": "task", "parent": p["id"], "emoji": "🎨"})
+    t = pq.upsert({"title": "Paint", "kind": "task", "parent": p["id"], "emoji": "🎨", "priority": "High", "due": "2026-03-05T18:00", "notes": "big one"})
     r = pq.save_record({"item": t["id"], "start": "2026-03-01T10:00", "end": "2026-03-01T11:00", "note": "base"})
     pq.timer(t["id"])  # running: not sent until it stops
     (rid, cal, ev, body, h), = pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")
-    assert (rid, cal, ev) == (r["id"], "primary", "") and body["summary"] == "🎨 Paint" and body["description"] == "Spent\nProj\nbase"
+    assert (rid, cal, ev) == (r["id"], "primary", "") and body["summary"] == "🎨 Paint"
+    assert body["description"] == "Spent\nProj\nbase\n\nTask · WIP · priority: High · due_short: 2026-03-05 18:00\nNotes: big one", body["description"]  # the item's basics follow
     assert body["start"]["dateTime"].startswith("2026-03-01T10:00:00") and body["start"]["dateTime"][19] in "+-"  # local offset added
     recs = pq.load_records()
     for x in recs:
@@ -575,6 +576,12 @@ def test_google_link_with_a_fake_google():
             assert form["refresh_token"] == "R1"
             return {"access_token": "A2", "expires_in": 3600}
         assert token in ("A1", "A2") and url.startswith("/calendars/primary/events")
+        if method == "GET":
+            return {"items": [{"summary": "Dentist", "start": {"dateTime": "2026-03-01T09:00:00+08:00"}, "end": {"dateTime": "2026-03-01T10:00:00+08:00"},
+                               "htmlLink": "https://www.google.com/calendar/event?eid=x"},
+                              {"summary": "Trip", "start": {"date": "2026-03-01"}, "end": {"date": "2026-03-03"}, "htmlLink": "javascript:alert(1)"},
+                              {"summary": "Paint", "start": {"dateTime": "x"}, "end": {"dateTime": "x"}, "extendedProperties": {"private": {"pupqueue": "r1"}}},
+                              {"status": "cancelled", "start": {}, "end": {}}]}
         if method == "POST":
             events[f"ev{len(calls)}"] = body
             return {"id": f"ev{len(calls)}"}
@@ -594,6 +601,13 @@ def test_google_link_with_a_fake_google():
         pq.google_finish(urllib.parse.urlencode({"state": q["state"][0], "code": "c0de"}), 8765)
         st = pq.google_status()
         assert st["connected"] and not st["error"] and "R1" not in json.dumps(st)  # tokens never reach the page
+        # the calendar's own events are read for the Calendar page; PupQueue's own and cancelled ones are left out, and only https links kept
+        assert pq.google_events("2026-03-01T00:00", "2026-03-08T00:00") == [
+            {"title": "Dentist", "start": "2026-03-01T09:00:00+08:00", "end": "2026-03-01T10:00:00+08:00", "all_day": False, "link": "https://www.google.com/calendar/event?eid=x"},
+            {"title": "Trip", "start": "2026-03-01", "end": "2026-03-03", "all_day": True, "link": ""}]
+        assert "timeMin=2026-03-01T00%3A00%3A00" in calls[-1][1] and calls[-1][0] == "GET"
+        try: pq.google_events("soon", "later"); assert False
+        except ValueError as e: assert str(e) == "invalid_request"
         # a record is copied once; nothing is sent again while it is unchanged
         t = pq.upsert({"title": "Paint", "kind": "task"})
         r = pq.save_record({"item": t["id"], "start": "2026-03-01T10:00", "end": "2026-03-01T11:00"})
@@ -607,7 +621,7 @@ def test_google_link_with_a_fake_google():
         pq.save_record({"id": r["id"], "note": "lines"})
         g = pq.gload(); g["expires"] = 0; pq.gsave(g)
         pq.google_sync()
-        assert list(events) == [eid] and events[eid]["description"].endswith("lines") and calls[-1][0] == "PATCH" and calls[-1][2] == "A2"
+        assert list(events) == [eid] and "\nlines\n\n" in events[eid]["description"] and calls[-1][0] == "PATCH" and calls[-1][2] == "A2"
         # deleting the record deletes the event
         pq.drop_records(lambda x: True)
         pq.google_sync()
