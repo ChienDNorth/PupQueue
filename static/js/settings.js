@@ -1,6 +1,6 @@
 /* ---------- settings ---------- */
 const PARTS = ["type", "social", "title", "price", "paid"];
-let stab = localStorage.stab || "display",
+let stab = localStorage.stab || "calendars",
   rolled = stab,
   importNote = null,
   sq = ""; // sq = settings search text, kept while the page redraws
@@ -176,7 +176,8 @@ function page(m) {
     `<div class="settings"><h3>${title}${hint?tip(hint):""}</h3>${body}</div>`;
   const tipChk = (id, on, label, hint) =>
     `<div class="chkrow"><label class="chk"><input type="checkbox" id="${id}" ${on?"checked":""} aria-describedby="${id}-tip"> ${label}</label>${tip(hint,id+"-tip")}</div>`; // the checkbox is described by the hint too
-  const pane = {
+  const pane = { // the order here is the order of the list: Calendars first, so linking Google Calendar is easy to find
+    calendars: () => card(t("google_calendar"), googleCard(), t("google_hint")),
     display: () => card(t("theme"),
         `<select id="sth" aria-label="${t("theme")}">${["auto","light","dark"].map(v=>opt(v,t("theme_"+v),s.theme)).join("")}</select>`
         ) +
@@ -202,6 +203,8 @@ function page(m) {
         t("completed_limit_hint")) +
       card(kt("todos_on_board"), tipChk("set-todos", s.todos_on_board, kt(
         "todos_on_board_on"), kt("todos_on_board_hint"))),
+    calendar: () => card(t("records_to_wip"), tipChk("set-rwip", s.records_to_wip, t(
+        "records_to_wip_on"), kt("records_to_wip_hint"))),
     newtask: () => card(t("default_priority"),
         `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,p,s.default_priority)).join("")}</select>`
         ) +
@@ -238,7 +241,31 @@ function page(m) {
       <p class="note">${t("file_upload_help")}</p><pre id="fpre" class="hide"></pre>
       ${importNote?`<div class="fres ${importNote.ok?"":"bad"}">${importNote.html}</div>`:""}`)
   };
-  if (!pane[stab]) stab = "display";
+  // Google Calendar: your own OAuth client (the secret is never shown again), then Connect signs in on Google's page.
+  // One action per step, each with a button to the exact Google page; the client comes from the file Google offers to download
+  function googleCard() {
+    const g = S.google,
+      ready = g.client_id && g.has_secret,
+      open = u => `<a class="btn" href="https://console.cloud.google.com/${u}" target="_blank" rel="noopener">${t("google_open")} ↗</a>`,
+      done = k => `<span class="gok">✓ ${t(k)}</span>`,
+      steps = [
+        [open("apis/library/calendar-json.googleapis.com")],
+        [open("auth/branding")],
+        [open("auth/audience"), "key"], // left in Testing, Google signs you out every 7 days
+        [open("auth/clients/create")],
+        [`<label class="btn">${t("google_file")}<input type="file" id="gfile" accept=".json,application/json" hidden></label>${ready?done("google_client_ready"):""}`],
+        [g.connected ? done("google_connected") : ready ? `<a class="btn primary" href="/api/google/connect">${t("google_connect")}</a>` : `<button class="sm" disabled title="${t("google_connect_need")}">${t("google_connect")}</button>`]
+      ],
+      setup = `<p class="note">${t("google_intro")}</p><ol class="gsteps">${steps.map(([a,key],i)=>`<li class="${key?"key":""}"><b class="gn">${i+1}</b><span>${t("google_step"+(i+1))}</span>${a}</li>`).join("")}</ol>
+      <details class="gfold"><summary>${t("google_manual")}</summary><label for="gcid">${t("google_client_id")}</label><input id="gcid" autocomplete="off" spellcheck="false" value="${esc(g.client_id)}">
+      <label for="gcsec">${t("google_client_secret")}</label><input id="gcsec" type="password" autocomplete="off" placeholder="${g.has_secret?esc(t("google_secret_saved")):""}"></details>`;
+    return `<div id="set-google"><p class="gst ${g.connected?"ok":""}">${t(g.connected?"google_connected":"google_not_connected")}${g.synced?` · ${t("google_synced")} ${esc(fmtDT(g.synced))}`:""}</p>
+      ${g.error?`<div class="fres bad">${esc(t("err_"+g.error))}${g.detail?`<br><small>${esc(g.detail)}</small>`:""}</div>`:""}
+      ${g.connected?`<details class="gfold"><summary>${t("google_setup")}</summary>${setup}</details>`:setup}
+      <label for="gcal">${t("google_calendar_id")}</label><input id="gcal" autocomplete="off" spellcheck="false" value="${esc(g.calendar_id)}" aria-describedby="gcal-note"><p class="note" id="gcal-note">${t("google_calendar_hint")}</p>
+      <div class="frow"><button class="sm" id="gsave">${t("save")}</button>${g.connected?`<button class="sm" id="gsync">${t("google_sync")}</button><button class="sm danger" id="gout">${t("google_disconnect")}</button>`:""}</div></div>`;
+  }
+  if (!pane[stab]) stab = "calendars";
   const items = setItems();
   const sub = ([c, id, k], cat, i) =>
     `<button class="sub" style="--i:${i}" data-go="${c}:${id}">${cat?`<small>${t("cat_"+c)}</small>`:""}${kt(k)}</button>`;
@@ -349,6 +376,55 @@ function page(m) {
     $("#set-porder").onchange = e => saveSettings({
       project_order: e.target.value
     });
+  }
+  if (stab == "calendar") {
+    $("#set-rwip").onchange = e => saveSettings({
+      records_to_wip: e.target.checked
+    });
+  }
+  if (stab == "calendars") {
+    $("#gsave").onclick = async () => {
+      try {
+        await api("POST", "/api/google", {
+          client_id: $("#gcid").value,
+          client_secret: $("#gcsec").value,
+          calendar_id: $("#gcal").value
+        });
+        flash(t("saved"));
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
+    };
+    $("#gfile").onchange = async e => { // the client file Google offers to download: {"installed": {"client_id", "client_secret", ...}}
+      const file = e.target.files[0];
+      let c;
+      try {
+        c = file.size < 1e5 && JSON.parse(await file.text()).installed;
+      } catch {}
+      if (!c?.client_id || !c?.client_secret) return flash(t("google_file_bad"), true);
+      try {
+        await api("POST", "/api/google", {
+          client_id: c.client_id,
+          client_secret: c.client_secret,
+          calendar_id: $("#gcal").value
+        });
+        flash(t("saved"));
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
+    };
+    if ($("#gsync")) $("#gsync").onclick = async () => {
+      await api("POST", "/api/google/sync");
+      flash(t("google_sync_started"));
+      setTimeout(load, 4000); // the sync runs in the background: show its result once it is likely done
+    };
+    if ($("#gout")) $("#gout").onclick = async () => {
+      if (!confirm(t("confirm_google_disconnect"))) return;
+      await api("POST", "/api/google/disconnect");
+      load();
+    };
   }
   if (stab == "newtask") {
     $("#sdp").onchange = e => saveSettings({

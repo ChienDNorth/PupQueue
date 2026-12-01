@@ -20,12 +20,14 @@
           <a data-v="projects" href="/projects"></a>
           <a data-v="queue" href="/queue"></a>
           <a data-v="board" href="/board"></a>
+          <a data-v="calendar" href="/calendar"></a>
         </nav>
         <span class="sp"></span>
         <button type="button" class="primary" id="add" aria-haspopup="menu"></button>
         <label class="lang">🌐<select id="lang"></select></label>
         <a class="ib big" id="gear" data-v="settings" href="/settings"></a>
       </header>
+      <div id="watch" class="wbar" hidden></div>
       <main id="main"></main>
       <footer id="foot"></footer>
     </div>
@@ -34,6 +36,9 @@
       <form id="form" novalidate></form>
     </dialog>
     <dialog id="ask"></dialog>
+    <dialog id="blk">
+      <form id="bform" novalidate></form>
+    </dialog>
     <div id="toast" class="toast" role="status"></div>
   </body>
 </html>

@@ -25,7 +25,7 @@ const kept = (k, d) => {
     return d
   };
 };
-let S, T, L = {},
+let S, T, R, L = {},
   F = kept("F", {
     q: "",
     adv: false,
@@ -58,6 +58,7 @@ let wakeTimer;
 async function load() {
   S = await api("GET", "/api/state");
   T = S.tasks;
+  R = S.records;
   const next = Math.min(...T.filter(snoozed).map(x => new Date(x
     .snoozed_until) - Date
 .now())); // reload when the next snooze ends, so the task moves back
@@ -297,6 +298,7 @@ const payIcon = n => {
 };
 // [category, element id to jump to, label]; the open category lists its items under it, and search looks through all of them
 const setItems = () => [
+  ["calendars", "set-google", "google_calendar"],
   ["display", "sth", "theme"],
   ["display", "set-anim", "animations"],
   ["display", "set-kcol", "kind_colors"],
@@ -307,6 +309,7 @@ const setItems = () => [
   ["structure", "set-delch", "delete_children"],
   ["board", "set-completed", "completed_limit"],
   ["board", "set-todos", "todos_on_board"],
+  ["calendar", "set-rwip", "records_to_wip"],
   ["newtask", "sdp", "default_priority"],
   ["newtask", "sdt", "default_due_time"],
   ["newtask", "set-ready", "ready_priorities"],
@@ -720,6 +723,156 @@ const doneBar = x => {
     `<div class="cd"><i style="animation-duration:${DONE_MS}ms;animation-delay:-${Date.now()-p.start}ms"></i></div>` :
     "";
 };
+/* ---------- stopwatch and time records ---------- */
+const running = () => R.find(r => !r.end);
+const secsOf = r => Math.max(0, ((r.end ? new Date(r.end) : new Date()) - new Date(r.start)) / 1000);
+const spent = ids => R.filter(r => !r.plan && ids.includes(r.item)).reduce((a, r) => a + secsOf(r), 0);
+const fmtSecs = s => fmtDur(Math.round(s / 60));
+const clock = s => {
+  s = Math.floor(s);
+  return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`;
+};
+const hm = v => {
+  const d = new Date(v);
+  return fmtT(d.getHours(), d.getMinutes());
+};
+// time spent on an item and everything inside it; full = also say how much of it is the item's own
+const spentTxt = (x, full) => {
+  const all = spent([x.id, ...allKids(x.id).map(y => y.id)]),
+    own = spent([x.id]);
+  return full && own && own != all ? `${fmtSecs(all)} (${t("time_spent_own")} ${fmtSecs(own)})` : fmtSecs(all);
+};
+// the item's own records, newest first; each links to its day on the Calendar
+const sessions = x => {
+  const l = R.filter(r => r.item == x.id).sort((a, b) => b.start.localeCompare(a.start));
+  return l.length ? `<dt>${t("sessions")}</dt><dd><div class="sess">${l.map(r=>`<a href="/calendar#${r.start.slice(0,10)}" data-rec="${r.id}" class="${r.plan?"plan":""}">${esc(fmtD(new Date(r.start)))} · ${hm(r.start)}–${r.end?hm(r.end):"…"} (${fmtSecs(secsOf(r))})${r.plan?` · ${t("planned")}`:""}${r.end?"":` · ${t("blk_running")}`}</a>`).join("")}</div></dd>` : "";
+};
+const logBtn = x => `<button type="button" class="sm" data-a="log" data-id="${x.id}">+ ${t("blk_log")}</button>`;
+// drawn like the Mark done icons: the same ring, and an outlined mark inside it
+const TRI = "M225 175V375L385 275Z";
+const PLAY =
+  `<svg viewBox="0 0 550 550" aria-hidden="true" style="color:var(--accent)"><circle cx="275" cy="275" r="262" fill="none" stroke="currentColor" stroke-width="26"/><path d="${TRI}" fill="currentColor" stroke="currentColor" stroke-width="96" stroke-linejoin="round"/><path d="${TRI}" fill="var(--card)" stroke="var(--card)" stroke-width="50" stroke-linejoin="round"/></svg>`;
+const STOP = (c = "var(--danger)") =>
+  `<svg viewBox="0 0 550 550" aria-hidden="true"><circle cx="275" cy="275" r="275" fill="${c}"/><rect x="190" y="190" width="170" height="170" rx="30" fill="#fff"/></svg>`;
+// start / stop the stopwatch on an item; finished items have none, unless it is the one running
+const watchBtn = x => {
+  const on = running()?.item == x.id;
+  return x.status == "Completed" && !on ? "" :
+    `<button type="button" class="ib watch" data-a="watch" data-id="${x.id}" aria-pressed="${on}" aria-label="${t("stopwatch")}" title="${t(on?"watch_stop":"watch_start")}">${on?STOP():PLAY}</button>`;
+};
+// seconds from "01:30:05", "1:30" (h:mm) or a length written like an estimate ("1h", "1.5h", "1h30min", "90" = minutes); null if it can't be read
+const parseClock = v => {
+  const m = /^(\d{1,3}):([0-5]?\d)(?::([0-5]?\d))?$/.exec(v.trim());
+  if (m) return m[1] * 3600 + m[2] * 60 + +(m[3] || 0);
+  try {
+    const n = parseDur(v);
+    return n === "" ? null : n * 60;
+  } catch {
+    return null;
+  }
+};
+console.assert([" 01:30:05 ", "0:0:6", "1:30", "1h", "1.5h", "1h30min", "90", "1:60", "abc", ""].map(parseClock).join() == "5405,6,5400,3600,5400,5400,5400,,,", "parseClock");
+const TRASH =
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>`;
+// Stop doesn't save: the record runs on until its time is checked in the bar and logged, or thrown away. {id, at} = the record and when Stop was pressed
+const review = () => kept("WREV", {});
+// the bar under the header while the stopwatch runs
+function watchBar() {
+  const w = $("#watch"),
+    r = running(),
+    x = r && T.find(y => y.id == r.item),
+    rv = review();
+  w.hidden = !x;
+  if (!x) {
+    w.dataset.rev = "";
+    return w.innerHTML = "";
+  }
+  if (rv.id == r.id && w.dataset.rev == r.id) return; // the check form is open: drawing it again would lose what was typed
+  w.dataset.rev = rv.id == r.id ? r.id : "";
+  const path = [];
+  for (let p = T.find(y => y.id == x.parent); p; p = T.find(y => y.id == p.parent)) path.unshift(p.title);
+  const head =
+    `<div class="wmain"><span class="wl">${t("watch_now")}</span><button type="button" class="wx" data-pick="${x.id}">${kicon(x.kind)}${emo(x)}<span>${esc(x.title)}</span></button><small class="dim">${path.length?esc(path.join(" › "))+" · ":""}${t("watch_since")} ${hm(r.start)}</small></div>`;
+  w.innerHTML = rv.id != r.id ? `${head}
+    <div class="wright"><b class="wt">${clock(secsOf(r))}</b><button type="button" class="wstop" data-a="watch" data-id="${x.id}" aria-label="${t("watch_stop")}" title="${t("watch_stop")}">${STOP("var(--accent)")}</button></div>` : `${head}
+    <button type="button" class="ib wdel" data-wdel aria-label="${t("watch_discard")}" title="${t("watch_discard")}">${TRASH}</button>
+    <form class="wform" novalidate><label class="wdur"><span>${t("time_spent")}</span><input name="dur" value="${clock((new Date(rv.at) - new Date(r.start)) / 1000)}" autocomplete="off" spellcheck="false" aria-describedby="wfmt"></label>
+    <small id="wfmt" class="dim">${t("watch_format")}</small><em class="ferr" role="alert"></em>
+    <div class="wopts"><label class="chk"><input type="checkbox" name="log" checked> ${t("blk_log")}</label>${x.status=="Completed"?"":`<label class="chk"><input type="checkbox" name="done"> ${t("mark_done")}</label>`}
+    <button class="primary" type="submit">✓ ${t("blk_log")}</button></div></form>`;
+}
+const endReview = () => keep("WREV", {});
+$("#watch").onclick = async e => {
+  const pk = e.target.closest("[data-pick]"),
+    b = e.target.closest("[data-a]");
+  if (pk) pick(pk.dataset.pick);
+  else if (b) act(b.dataset.a, b.dataset.id, b);
+  else if (e.target.closest("[data-wdel]") && confirm(t("confirm_watch_discard"))) {
+    try {
+      await api("DELETE", "/api/records/" + running().id);
+      endReview();
+    } catch (er) {
+      flash(er.message, true);
+    }
+    load();
+  }
+};
+$("#watch").onchange = e => { // the button says what it will do
+  const f = e.target.form,
+    secs = e.target.name == "dur" && parseClock(e.target.value);
+  if (secs) { // "1h" is shown back as 01:00:00, so it's clear how it was read
+    e.target.value = clock(secs);
+    $(".ferr", f).textContent = "";
+  }
+  if (f) $("[type=submit]", f).textContent = "✓ " + t(f.log.checked ? "blk_log" : f.done?.checked ? "mark_done" : "watch_discard");
+};
+$("#watch").onkeydown = e => { // Enter in the time sets it and moves to the button; only Enter on the button logs
+  if (e.key != "Enter" || e.target.tagName != "INPUT") return;
+  e.preventDefault();
+  if (e.target.name != "dur") return;
+  const f = e.target.form,
+    secs = parseClock(e.target.value);
+  $(".ferr", f).textContent = secs ? "" : t("err_watch_time");
+  if (!secs) return;
+  e.target.value = clock(secs);
+  $("[type=submit]", f).focus();
+};
+$("#watch").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target,
+    r = running(),
+    x = T.find(y => y.id == r.item),
+    log = f.log.checked,
+    secs = parseClock(f.dur.value);
+  if (log && !secs) {
+    $(".ferr", f).textContent = t("err_watch_time");
+    return f.dur.focus();
+  }
+  if (!log && !confirm(t("confirm_watch_discard"))) return;
+  try {
+    if (log) {
+      const end = new Date(review().at), // it ends when Stop was pressed; a corrected time moves the start
+        start = new Date(end - secs * 1000),
+        iso = d => `${localISO(d)}:${pad(d.getSeconds())}`;
+      await api("POST", "/api/records", {
+        id: r.id,
+        start: iso(start),
+        end: iso(end)
+      });
+    } else await api("DELETE", "/api/records/" + r.id);
+    endReview();
+    if (f.done?.checked && !pending[x.id]) act("done", x.id); // the usual Mark done, with its countdown to undo
+  } catch (er) {
+    flash(er.message, true);
+  }
+  load();
+};
+setInterval(() => {
+  const r = R && running(),
+    el = $("#watch .wt");
+  if (r && el) el.textContent = clock(secsOf(r));
+  if (typeof calTick == "function") calTick(); // the Calendar's "now" line and running block
+}, 1000);
 const snoozeBtns = (x, cls = "sm") =>
   `${snoozed(x)?`<button class="${cls}" data-a="unsnz" data-id="${x.id}">${t("cancel_snooze")}</button>`:""}<button class="${cls}" data-a="snz" data-id="${x.id}">${t("snooze")} ▾</button>`;
 const GRIP =
@@ -745,24 +898,26 @@ function card(x, board) {
   const facts = [
     ["price", x.price && `${esc(x.price)} ${esc(cur(x))}`],
     ["estimate_short", esc(x.estimate)],
-    ["due_short", x.due && esc(fmtDT(x.due))],
-    ["finished_at", x.status == "Completed" && esc(fmtDT(x.completed_at))]
+    ["time_spent", esc(spentTxt(x))],
+    ["due_short", x.due && esc(fmtDT(x.due)), 1], // 1 = a long date: a row of its own
+    ["finished_at", x.status == "Completed" && esc(fmtDT(x.completed_at)), 1]
   ].filter(f => f[1]);
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
     .concat(soc ? [soc] : []).join(" · "),
     ph = photosOf(x);
   return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
-  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${doneBtn(x)}</div></div>
+  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${watchBtn(x)}${doneBtn(x)}</div></div>
   <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
-  ${facts.length?`<div class="facts">${facts.map(([k,v])=>`<div class="fact"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
+  ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(p=>`<img src="${purl(p)}" alt="">`).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
-  <div class="c-foot">${doneBtn(x,1)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`;
+  <div class="c-foot">${doneBtn(x,1)}${logBtn(x)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`;
 }
 
 function render() {
   closeMenu();
   chrome();
+  watchBar();
   const m = $("#main");
   page(m); // each page's own script draws its part
   keep("F", F);
@@ -1231,6 +1386,37 @@ async function act(a, id, btn) {
     if (sel == id) sel = null;
     load();
   } else if (a == "snz") snoozeMenu(btn, id);
+  else if (a == "watch") { // the running item's button stops it; any other starts it there
+    const r = running();
+    if (r && review().id == r.id) { // stopped: its time waits in the bar; nothing else starts until it is logged or thrown away
+      if (r.item != id) flash(t("watch_review_first"), true);
+      return $("#watch [name=dur]")?.focus();
+    }
+    if (r?.item == id) { // Stop: check the time in the bar before it is logged
+      keep("WREV", {
+        id: r.id,
+        at: new Date().toISOString()
+      });
+      watchBar();
+      return $("#watch [name=dur]")?.focus();
+    }
+    try {
+      await api("POST", "/api/timer", {
+        item: id
+      });
+    } catch (er) {
+      flash(er.message, true);
+    }
+    load();
+  }
+  else if (a == "log") { // the last hour, on the quarter, like + Add time on the Calendar
+    const e = new Date(Math.round(Date.now() / 9e5) * 9e5);
+    openBlk({
+      item: id,
+      start: new Date(e - 36e5),
+      end: e
+    });
+  }
   else if (a == "unsnz") {
     await api("POST", "/api/tasks", {
       id,
@@ -1297,11 +1483,11 @@ function detail() {
     par = T.find(y => y.id == x.parent);
   d.innerHTML =
     `<div class="dd-h"><div><h2 class="ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></h2><div class="chips" style="margin:.2rem 0 0">${chip(esc(kname(x.kind)))}${tip(kt("kind_info_"+x.kind),undefined,0,"structure:set-agile")}${pbadge(x)}${x.type?chip(esc(x.type),"gray"):""}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
-    <div class="acts-r">${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
+    <div class="acts-r">${watchBtn(x)}${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
   <div class="dsec"><h3>${t("sec_basic")}${tip(t("info_basic"))}</h3><dl class="bi">${basicRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button>${f=="parent"&&par?`<button class="sm" data-pick="${par.id}" title="${esc(par.title)}">↗</button>`:""}</dd>`).join("")}</dl></div>
-  ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button></div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${doneBtn(k)||`<span class="mdone-sp"></span>`}</div>`).join("")}</div>
+  ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}</div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}${doneBtn(k)||`<span class="mdone-sp"></span>`}</div>`).join("")}</div>
     ${x.kind=="task"?addTodo(x.id):`<button class="sm" data-addkid="${x.id}">+ ${esc(kname(CK[x.kind]))}</button>`}</div>`:""}
-  <div class="dsec"><h3>${t("sec_time")}</h3><dl>${row("estimate",esc(x.estimate))}${row("due",esc(fmtDT(x.due)))}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}</dl></div>
+  <div class="dsec"><h3>${t("sec_time")}</h3><dl class="bi">${timeRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button></dd>`).join("")}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}<dt>${t("time_spent")}</dt><dd class="ir"><span>${esc(spentTxt(x,1))}</span>${logBtn(x)}</dd>${sessions(x)}</dl></div>
   <div class="dsec"><h3>${t("sec_client")}</h3><dl>${row("client_name",esc(x.client_name))}${row("client_email",x.client_email&&`<a href="mailto:${esc(x.client_email)}">${esc(x.client_email)}</a>`)}
     ${row("socials",soc)}${row("notes",x.notes&&`<div class="pre">${esc(x.notes)}</div>`)}</dl></div>
   ${photosOf(x).length?`<div class="dsec"><h3>${t("photos")}</h3><div class="pgrid">${photosOf(x).map(p=>`<a href="${purl(p)}" target="_blank"><img src="${purl(p)}" alt=""></a>`).join("")}</div></div>`:""}
@@ -1345,13 +1531,18 @@ const basicRows = x => {
     ]
   ].filter(Boolean);
 };
+// the Time section's own click-to-change fields, edited like Basic information
+const timeRows = x => [
+  ["estimate", esc(x.estimate), () => `<input name="estimate" value="${esc(x.estimate)}" autocomplete="off">`],
+  ["due", esc(fmtDT(x.due)), () => dtField("due", x.due, "due")]
+];
 let basicSaving = false;
 
 function editBasic(f) {
   const x = T.find(y => y.id == sel),
     dd = $(`#detail [data-ed="${f}"]`).parentElement,
     lab = dd.previousElementSibling.textContent;
-  dd.innerHTML = basicRows(x).find(r => r[0] == f)[2]();
+  dd.innerHTML = [...basicRows(x), ...timeRows(x)].find(r => r[0] == f)[2]();
   dd.querySelectorAll("[name]").forEach(c => c.setAttribute("aria-label", c
     .name == "currency" ? t("currency") : lab));
   const back = () => {
@@ -1370,7 +1561,7 @@ function editBasic(f) {
       back();
     }
   }; // Escape: put the old value back first (closing the field counts as a change), then leave it; the panel stays
-  if (f == "paid_time") {
+  if (f == "paid_time" || f == "due") {
     const dt = $(".dt", dd),
       inp = $("input", dt),
       pop = $(".pop", dt),
@@ -1427,7 +1618,13 @@ $("#detail").onclick = e => {
   if (g) return goSetting(...g.dataset.go.split(":"));
   const pk = e.target.closest("[data-pick]");
   if (pk) return pick(pk.dataset.pick);
-  const ak = e.target.closest("[data-addkid]");
+  const rc = view == "calendar" && e.target.closest("[data-rec]"),
+    rec = rc && R.find(z => z.id == rc.dataset.rec);
+  if (rec?.end) { // already on its Calendar: open the record to change or delete it
+    e.preventDefault();
+    return openBlk(rec);
+  }
+  const ak =e.target.closest("[data-addkid]");
   if (ak) {
     const x = T.find(y => y.id == ak.dataset.addkid);
     return edit({
@@ -1445,9 +1642,163 @@ $("#detail").onclick = e => {
 };
 $("#detail").onchange = async e => {
   const f = e.target.closest(".bi") && e.target.name;
-  if (f && f != "paid_time") saveBasic(f, e.target.type == "checkbox" ? e
+  if (f && f != "paid_time" && f != "due") saveBasic(f, e.target.type == "checkbox" ? e
     .target.checked : e.target.value);
 };
+
+/* ---------- log or plan work (the Calendar, and Log work on cards and in the details panel) ---------- */
+// add or change one block: which item, from, to, a note. Saved times are minutes, so an unchanged field is left out to keep its seconds
+function openBlk(r) {
+  const d = $("#blk"),
+    f = $("#bform"),
+    s0 = localISO(new Date(r.start)),
+    e0 = localISO(new Date(r.end));
+  const walk = (l, lv) => l.flatMap(y => [
+    [y, lv], ...walk(pord(kidsOf(y.id)), lv + 1)
+  ]);
+  const items = [...walk(pord(T.filter(y => y.kind == "project")), 0), ...walk(pord(looseItems()), 0)]
+    .filter(([y]) => y.status != "Completed" || y.id == r.item);
+  const ids = new Map(); // what the search box shows -> item id; a repeated title gets a number
+  for (const [y] of items) {
+    let v = y.title;
+    for (let n = 2; ids.has(v); n++) v = `${y.title} (${n})`;
+    ids.set(v, y.id);
+  }
+  const named = [...ids].map(([v, id]) => [v, T.find(y => y.id == id)]),
+    REMIND = ["off", 0, 5, 10, 15, 30, 60, 120, 1440],
+    rem0 = r.remind || "30";
+  let fresh = false; // true = the title makes a new task instead of picking an existing item
+  f.innerHTML = `<div class="dhead"><h2 id="bttl"></h2></div>
+  <div class="dbody"><section class="sec">
+    <div class="fld"><span>${t("title")}</span><div style="display:flex;gap:.4rem"><div class="cbx"><input name="what" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="blist" value="${esc(named.find(([,y])=>y.id==r.item)?.[0]||"")}" autocomplete="off"><div id="blist" role="listbox" class="hide"></div></div><button type="button" id="bfresh" aria-pressed="false"></button></div><em class="ferr"></em></div>
+    <div class="grid" style="margin-top:.7rem"><div class="fld"><span>${t("blk_start")}</span>${dtField("start",s0,"now")}</div>
+    <div class="fld"><span>${t("blk_end")}</span>${dtField("end",e0,"now")}<em class="ferr"></em></div></div>
+    <label class="fld" id="brem" style="margin-top:.7rem"><span>${t("blk_remind")}</span><select name="remind">${REMIND.map(m=>`<option value="${m}" ${m==rem0?"selected":""}>${m=="off"?t("remind_off"):m?t("remind_before").replace("{t}",fmtDur(m)):t("remind_start")}</option>`).join("")}</select></label>
+    <label class="fld" style="margin-top:.7rem"><span>${t("notes")}</span><input name="note" maxlength="500" value="${esc(r.note)}" autocomplete="off"></label>
+  </section></div>
+  <div class="dfoot">${r.id?`<button type="button" class="danger" id="bdel" style="margin-right:auto">${t("delete")}</button>`:""}<button type="button" id="bcx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
+  f.querySelectorAll(".dt").forEach(bindDt);
+  const E = n => f.elements[n],
+    setErr = (n, m) => {
+      const fl = E(n).closest(".fld");
+      fl.classList.toggle("bad", !!m);
+      $(".ferr", fl).textContent = m || "";
+    };
+  E("what").setAttribute("aria-label", t("title"));
+  const fb = $("#bfresh"),
+    isPlan = () => r.id && E("start").value == s0 ? !!r.plan : new Date(E("start").value) > new Date(), // like the server: a block that starts after now is planned
+    refresh = () => {
+      fb.textContent = t(fresh ? "blk_find_work" : "blk_new_work");
+      fb.setAttribute("aria-pressed", fresh);
+      if (fresh) list(false);
+      $("#bttl").textContent = t(r.id ? "blk_edit" : isPlan() ? "blk_plan" : "blk_log");
+      $("#brem").classList.toggle("hide", !isPlan());
+    };
+  fb.onclick = () => {
+    fresh = !fresh;
+    refresh();
+    E("what").focus();
+  };
+  // the title search: a list in the app's style that stays open while typing; closes on a pick, Escape or leaving the field
+  const inp = E("what"),
+    bl = $("#blist");
+  let hits = [],
+    act = -1;
+  function list(open) {
+    const q = inp.value.trim().toLowerCase();
+    hits = named.filter(([v]) => v.toLowerCase().includes(q));
+    act = Math.min(act, hits.length - 1);
+    bl.innerHTML = hits.map(([v, y], i) => {
+      const p = T.find(z => z.id == y.parent);
+      return `<div role="option" id="bo${i}" data-i="${i}" aria-selected="${i==act}"><b>${esc(v)}</b><small>${esc(kname(y.kind)+(p?" · "+p.title:""))}</small></div>`;
+    }).join("") || `<div class="none">${t("blk_no_match")}</div>`;
+    bl.classList.toggle("hide", !open);
+    inp.setAttribute("aria-expanded", open);
+    act >= 0 && open ? inp.setAttribute("aria-activedescendant", "bo" + act) : inp.removeAttribute("aria-activedescendant");
+    $("#bo" + act)?.scrollIntoView({block: "nearest"});
+  }
+  const choose = i => {
+    inp.value = hits[i][0];
+    list(false);
+  };
+  inp.oninput = () => {
+    act = 0; // Enter takes the best match
+    list(!fresh);
+  };
+  inp.onclick = () => fresh || list(true);
+  inp.onblur = () => list(false);
+  bl.onmousedown = e => { // mousedown, before the field loses focus
+    e.preventDefault();
+    const o = e.target.closest("[data-i]");
+    if (o) choose(+o.dataset.i);
+  };
+  inp.onkeydown = e => {
+    if (fresh) return;
+    const open = !bl.classList.contains("hide");
+    if (e.key == "ArrowDown" || e.key == "ArrowUp") {
+      e.preventDefault();
+      if (open && hits.length) act = e.key == "ArrowDown" ? (act + 1) % hits.length : (act > 0 ? act : hits.length) - 1;
+      list(true);
+    } else if (open && e.key == "Enter" && act >= 0) {
+      e.preventDefault(); // pick, don't save yet
+      choose(act);
+    } else if (open && e.key == "Escape") {
+      e.preventDefault(); // close the list, not the window
+      e.stopPropagation();
+      list(false);
+    }
+  };
+  f.onclick = f.onchange = refresh; // the date pickers change their hidden field on a click
+  refresh();
+  $("#bcx").onclick = () => d.close();
+  d.oncancel = e => { // Escape closes an open date picker first
+    const o = f.querySelectorAll(".dt .pop:not(.hide)");
+    if (o.length) {
+      e.preventDefault();
+      o.forEach(p => p.classList.add("hide"));
+    }
+  };
+  if (r.id) $("#bdel").onclick = async () => {
+    if (!confirm(t("confirm_delete_time"))) return;
+    try {
+      await api("DELETE", "/api/records/" + r.id);
+    } catch (er) {
+      flash(er.message, true);
+    }
+    d.close();
+    load();
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    const what = v.what.trim(),
+      ok = fresh ? !!what : ids.has(what);
+    setErr("what", ok ? "" : t(fresh ? "err_title_required" : "err_invalid_item"));
+    setErr("end", v.start && v.end > v.start ? "" : t("err_invalid_time_record"));
+    if (!ok || !(v.start && v.end > v.start)) return;
+    const body = {
+      id: r.id,
+      item: ids.get(what), // the field is "what": one named "item" would hide form.elements.item()
+      note: v.note
+    };
+    if (!r.id || v.start != s0) body.start = v.start;
+    if (!r.id || v.end != e0) body.end = v.end;
+    if (isPlan()) body.remind = v.remind;
+    try {
+      if (fresh) body.item = (await api("POST", "/api/tasks", {
+        kind: "task",
+        title: what
+      })).id;
+      await api("POST", "/api/records", body);
+      d.close();
+      load();
+    } catch (er) {
+      flash(er.message, true);
+    }
+  };
+  d.showModal();
+  E("what").focus();
+}
 
 /* ---------- add / edit dialog ---------- */
 function edit(x = {}) {

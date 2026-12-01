@@ -33,7 +33,7 @@ function page(m) {
       <div class="pt">${kids.length&&fon?`<span class="chev open" aria-hidden="true">›</span>`:kids.length?`<button class="chev ${open?"open":""}" data-tog="${x.id}" aria-expanded="${open}" title="${t("toggle_children")}" aria-label="${t("toggle_children")}">›</button>`:`<span class="chev"></span>`}${kicon(x.kind)}${emo(x,1)}<span class="pn" title="${esc(fullTitle(x))}">${esc(x.title)}</span>${x.type?`<span class="kd">${esc(x.type)}</span>`:""}${snoozed(x)?"💤":""}</div>
       <div><span class="st" data-s="${x.status}">${t(x.status)}</span>${x.status=="Completed"&&x.completed_at?`<small class="dim fd" title="${t("finished_at")}: ${esc(fmtDT(x.completed_at))}">${esc(new Date(x.completed_at).toLocaleDateString(loc(),{month:"short",day:"numeric"}))}</small>`:""}</div>
       <div class="pp">${pbars(x.priority)}<small>${esc(x.priority)}</small></div><div class="pgc">${prog(x)}</div><div>${due(x)}</div><div>${esc(x.estimate)}</div>
-      <div>${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}</div><div>${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`;
+      <div>${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}</div><div class="acts-r">${watchBtn(x)}${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`;
   };
   const loose = looseItems().filter(x => !fon || shown.has(x.id)),
     tops = T.filter(x => x.kind == "project" && (!fon || shown.has(x.id)));

@@ -1,4 +1,40 @@
 # Changelog
+## v5.3.0
+- Calendar page: events from your linked Google Calendar now show next to your time records, timed ones as light-blue blocks in the day and all-day ones under the date. They are read-only here; click one to open it in Google Calendar. PupQueue's own copied events aren't shown twice.
+- Calendar page: clicking a time record or planned block opens its item's details panel, like on the Queue. To change or delete the record itself, click it under Time records there (dragging it on the calendar still works too).
+- Log work everywhere: a "+ Log work" button on every card (next to Mark done) and next to Time spent in the details panel opens the Log work window for that item, on any page.
+- Details panel: Estimate and Due in the Time section can be changed by clicking them, like Basic information.
+- Cards always show Time spent next to Estimate (0min when nothing is logged yet; planned blocks don't count). Price, Estimate and Time spent sit in one row with the due date on its own row below, so the card is less crowded.
+- Events copied to Google Calendar now carry the item's basics under the note: its type (project, task or todo), status, priority, due date, drawing type, client name and other information.
+## v5.2.2
+- Linking Google Calendar is simpler: six short steps, each with a button that opens the exact Google page. Instead of copying the client ID and secret, upload the file Google offers to download (typing them by hand is still possible). The "Publish app" step is highlighted, because an app left in Testing is signed out by Google every 7 days; once published, the link lasts until you disconnect. When connected, the steps fold away.
+- Settings opens on Calendars the first time.
+## v5.2.1
+- Stopwatch check: Enter in the time box only sets the time (1h becomes 01:00:00) and moves to the Log work button; pressing Enter again logs it. Enter on a checkbox no longer logs.
+- Logging from the stopwatch keeps the time Stop was pressed as the end; a corrected time spent moves the start back (Stop at 3:00 PM with 1h logs 2:00–3:00 PM).
+- New Calendars category at the top of Settings, where Google Calendar is linked. "Time & calendar" is now called "Time records". Coming back from Google's sign-in opens Calendars.
+- Icons come in three sizes used everywhere: small next to text and in labelled buttons, medium for stand-alone icons (type circle, settings gear, arrows), large for the round ▶ / ■ / ✓ buttons. The priority bars match their label, and the buttons at the bottom of Board cards stay on one line.
+## v5.2.0
+- Stopping the stopwatch no longer saves the time straight away. The "Working on" card shows the time spent so you can correct it, written any way you like (1h, 1h30min, 1.5h, 90 for minutes, 1:30 or 01:30:00; it is shown back as 01:30:00), choose Log work and/or Mark done, then confirm. The 🗑 button throws the time away. Until you confirm, nothing is saved, the card stays when you go to another page, and another item can't be started.
+- Safety: the server answers a request of the wrong shape with an error instead of dropping it, and a hand-edited settings.json with a wrong value no longer stops the app from loading. Photos over 50 MB are refused before they are read. Another website can no longer cancel a Google sign-in in progress, and the page can no longer choose the id of a new item.
+## v5.1.1
+- The ▶ stopwatch button is drawn like the Mark done button (the same ring and an outlined mark), so the two look like a pair. The stop button matches the size of a finished check.
+- The "Working on" bar is now a card: the item's title large, its parents and start time under it, and a big clock (00:00:03) with a round stop button.
+## v5.1.0
+- Calendar: taller hours and larger text in the blocks; the hour labels and times are short (4am, 5:45pm).
+- Dragging to add time shows a "(No title)" block with the start, end and length, e.g. "4 – 5:45am · 1h45min" (always in 15-minute steps). Moving a block or dragging its end shows the same, and every block shows its length.
+- The time window is called Log work for time before now and Plan work for time after now.
+- The Item list is now a Title box that searches your items as you type; the matches show in a list under it (with each item's type and parent) that stays open while you type. Arrow keys and Enter pick one. "+ New work" switches it to make a new task with the typed title; "Search existing" switches back.
+- Planned work has a reminder for Google Calendar, 30 minutes before by default; change it (or turn it off) in the Plan work window. Google Calendar reminds you; PupQueue itself doesn't.
+## v5.0.0
+- Stopwatch: a round ▶ button on every card, Projects page row, details panel and each item in a project's or task's Children list starts timing that project, task or todo. While it runs, a bar under the header on every page shows what you are working on (with its parents), when it started and the running time; Stop ends it. Starting another item stops the current one, so only one runs at a time.
+- Every stopwatch run is kept as a time record with its exact start and end. The details panel shows the time spent (an item's time includes the items inside it) and lists every record; each one links to its day on the Calendar. Cards show the time spent too.
+- New Calendar page (/calendar), by week or by day: time records are solid blocks in the item's type colour, planned work is dashed. Drag on an empty part of a day (or click it) to add time, drag a block to move it (also to another day), drag its bottom edge to change its end, click it to change the item, times or note, or to delete it. "Add time" adds the last hour for the selected item. The header shows the time spent and planned in the days shown; a red line marks now.
+- Blocks that start after now are planned work; the rest is time spent. A planned block stays planned until it is moved.
+- Recorded time starts an item: starting the stopwatch, or adding time before now, moves a Waitlist or Ready item to WIP (with its parents, and ending a snooze). It can still be moved back by hand. Turn it off in Settings > Time & calendar.
+- Google Calendar sync (Settings > Time & calendar): connect your own Google Cloud OAuth client (Desktop app) once, and finished time records and planned blocks are copied to the calendar you choose. Changing, moving or deleting a record, renaming an item or its parents, or switching to another calendar updates Google Calendar in the background; if Google can't be reached it tries again every 10 minutes. Events made in Google Calendar are not copied back.
+- Deleting an item also deletes its time records.
+- Data: time records are kept in task_records/time_records.csv; the Google sign-in in task_records/google.json (private, never sent to the page).
 ## v4.0.0
 - Projects, Queue, Board and Settings are now separate pages with their own addresses (/projects, /queue, /board, /settings). The Back button, bookmarks and opening a page in a new tab work, and each page has its own tab title. "/" still opens the page used last.
 - The search text, filters and the open details panel stay when you go to another page (for as long as the browser tab is open).
