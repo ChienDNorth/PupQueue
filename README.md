@@ -14,7 +14,7 @@ Build a single `PupQueue.exe` (needs `pip install pyinstaller pillow`; Pillow on
 
     python -m PyInstaller --noconfirm --onefile --name PupQueue --icon ../static/logo.png --add-data "../static;static" --add-data "../locales;locales" --distpath . --workpath build --specpath build pupqueue.py
 
-Put `PupQueue.exe` in any folder and double-click it: the browser opens and `task_records/` and `settings.json` are created next to the exe. Close the black window to stop. Opening it again while it runs just opens the browser.
+Put `PupQueue.exe` in any folder and double-click it: the browser opens and `task_records/` and `settings.json` are created next to the exe. It stops by itself about 10 seconds after its last browser tab is closed (or close the black window). Opening it again while it runs just opens the browser.
 
 ## Branches / versions
 - `main` – released; `dev` – work in progress; features on `feature/<name>`. Tags `vX.Y.Z`.

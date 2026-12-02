@@ -99,7 +99,7 @@ function blk(g) {
   const x = T.find(y => y.id == g.r.item),
     d0 = new Date(g.a).setHours(0, 0, 0, 0),
     when = g.r.end ? span(g.s, g.e) : `${hm(g.s)} – ${t("blk_running")}`,
-    name = x ? x.title : "?",
+    name = x ? [x.type, x.title].filter(Boolean).join(" - ") : "?", // "Commission - Test3", like the Google Calendar copy
     pos = `top:${(g.a-d0)/36e5*HH}px;height:${Math.max(dayMs(g)/36e5*HH,14)}px;left:calc(${g.lane} * 100% / ${g.n});width:calc(100% / ${g.n} - 3px)`;
   if (g.r.g) return gev(g.r.g, pos, span(g.s, g.e)); // read-only here: it opens in Google Calendar
   return `<button type="button" class="blk ${g.r.plan?"plan":""} ${g.r.end?"":"run"}" data-r="${g.r.id}" aria-label="${esc(`${x?kname(x.kind)+": ":""}${name}, ${when}${g.r.plan?", "+t("planned"):""}`)}" title="${esc(name+(g.r.note?"\n"+g.r.note:""))}"

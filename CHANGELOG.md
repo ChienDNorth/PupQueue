@@ -1,4 +1,11 @@
 # Changelog
+## v5.4.4
+- Logged work and planned blocks show the item's drawing type before its title, like "Commission - Test3" or "Drawing Swap - Test4", on the Calendar page and in the events copied to Google Calendar (already copied events are renamed at the next sync). Items without a type show just the title.
+## v5.4.3
+- PupQueue stops by itself when you close it in the browser: about 10 seconds after the last PupQueue tab or window is closed, the server (and its black window) ends, so nothing keeps running in the background. Moving between pages or reloading doesn't stop it.
+- If the browser closes without saying goodbye (a crash, or a tab put to sleep), PupQueue stops after 3 minutes without hearing from any page. Open PupQueue again to continue.
+## v5.4.2
+- On first start (or if one was deleted), PupQueue creates all its folders and files next to itself: task_records/ with active.csv, completed.csv, time_records.csv and the photos folders, and settings.json. Everything is found relative to where PupQueue is, so the whole folder can be moved or copied to another computer.
 ## v5.4.1
 - Windows app: PupQueue.exe runs without installing Python. Put it in any folder and double-click it; the browser opens, and your tasks and settings are saved in that folder next to the exe. Close its window to stop it.
 - Opening PupQueue while it is already running now just opens it in the browser, instead of starting a second copy that could overwrite the first one's changes.

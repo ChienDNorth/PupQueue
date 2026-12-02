@@ -552,6 +552,8 @@ def test_google_calendar_jobs_and_config():
     assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary") == []  # unchanged: nothing to send
     pq.upsert({"id": p["id"], "title": "Proj 2"})  # renaming a parent changes the event: sent again, to the same event
     assert [(j[0], j[2]) for j in pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")] == [(rid, "ev1")]
+    pq.upsert({"id": t["id"], "type": "Commission"})  # the drawing type leads the title
+    assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")[0][3]["summary"] == "🎨 Commission - Paint"
     # settings: the secret is kept when left blank and never shown; another calendar moves the events
     pq.google_config({"client_id": "cid", "client_secret": "S3CRET", "calendar_id": ""})
     pq.google_config({"client_id": "cid", "client_secret": "", "calendar_id": "x@group.calendar.google.com"})
@@ -665,3 +667,48 @@ def test_google_link_with_a_fake_google():
         assert pq.google_status()["error"] == "google_failed" and not pq.google_status()["connected"]
     finally:
         pq.google_call = real
+
+
+def test_first_run_creates_data_files():
+    tmp = Path(tempfile.mkdtemp())
+    saved = pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE
+    pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE = tmp / "task_records", tmp / "task_records" / "photos", tmp / "settings.json"
+    try:
+        pq.ensure_data_files()
+        for f in ("task_records/active.csv", "task_records/completed.csv", "task_records/time_records.csv", "settings.json"):
+            assert (tmp / f).is_file(), f
+        assert (tmp / "task_records" / "photos" / pq.FINISHED_DIR).is_dir()
+        assert pq.load_tasks() == [] and pq.load_records() == []
+        # a deleted file comes back without touching the data in the others
+        pq.save_tasks([{**{k: "" for k in pq.FIELDS}, "id": "a1", "title": "Keep", "status": "Ready"}])
+        (tmp / "task_records" / "completed.csv").unlink()
+        pq.ensure_data_files()
+        assert [t["title"] for t in pq.load_tasks()] == ["Keep"] and (tmp / "task_records" / "completed.csv").is_file()
+    finally:
+        pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE = saved
+
+
+def test_server_stops_when_pages_close():
+    srv = pq.ThreadingHTTPServer(("127.0.0.1", 0), pq.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    post = lambda path, body: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_port}{path}", body.encode(), method="POST"))
+    saved = dict(pq.TABS), pq.EMPTY_GRACE_S
+    try:
+        post("/api/ping", "abc123")
+        assert "abc123" in pq.TABS and "_start" not in pq.TABS
+        post("/api/ping", "../bad id")  # not a page id: ignored
+        assert "../bad id" not in pq.TABS
+        post("/api/bye", "abc123")
+        assert "abc123" not in pq.TABS
+        # the watcher keeps the server while a page is open, and stops it once none is left
+        pq.EMPTY_GRACE_S = 1
+        pq.TABS.clear(); pq.TABS["p1"] = pq.time.time()
+        stopped = threading.Event()
+        fake = type("S", (), {"shutdown": lambda self: stopped.set()})()
+        threading.Thread(target=pq.watch_tabs, args=(fake,), daemon=True).start()
+        assert not stopped.wait(2.5)
+        pq.TABS.pop("p1")
+        assert stopped.wait(4)
+    finally:
+        pq.TABS.clear(); pq.TABS.update(saved[0]); pq.EMPTY_GRACE_S = saved[1]
+        srv.shutdown()
