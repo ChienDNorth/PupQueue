@@ -1,4 +1,6 @@
 # Changelog
+## v5.4.5
+- Uploaded photos of unfinished tasks are now kept in task_records/photos/in_progress_photos/, next to finished_task_photos/. Finishing a task still moves its photos to finished_task_photos/ (and back if it is reopened); Settings > Data still clears the finished photos. Photos already in task_records/photos/ move into in_progress_photos/ the next time PupQueue starts.
 ## v5.4.4
 - Logged work and planned blocks show the item's drawing type before its title, like "Commission - Test3" or "Drawing Swap - Test4", on the Calendar page and in the events copied to Google Calendar (already copied events are renamed at the next sync). Items without a type show just the title.
 ## v5.4.3

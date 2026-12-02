@@ -184,11 +184,11 @@ def _sandbox():
     pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE = tmp / "task_records", tmp / "task_records" / "photos", tmp / "s.json"
     return tmp
 
-def _upload(data):  # what /api/upload does: a random-named file at the top of photos/
-    pq.PHOTOS.mkdir(parents=True, exist_ok=True)
+def _upload(data):  # what /api/upload does: a random-named file in photos/in_progress_photos/
+    (pq.PHOTOS / pq.IN_PROGRESS_DIR).mkdir(parents=True, exist_ok=True)
     name = f"{uuid.uuid4().hex[:10]}.png"
-    (pq.PHOTOS / name).write_bytes(data)
-    return "task_records/photos/" + name
+    (pq.PHOTOS / pq.IN_PROGRESS_DIR / name).write_bytes(data)
+    return f"task_records/photos/{pq.IN_PROGRESS_DIR}/{name}"
 
 def _files(folder):
     return sorted(f.name for f in folder.iterdir() if f.is_file()) if folder.is_dir() else []
@@ -199,34 +199,34 @@ def _csv_photos(name, title):
 
 def test_photos():
     tmp = _sandbox()
-    fin = pq.PHOTOS / pq.FINISHED_DIR
+    fin, wip = pq.PHOTOS / pq.FINISHED_DIR, pq.PHOTOS / pq.IN_PROGRESS_DIR
     title = "白梅 / Cat: fan?art;"
     stem = pq.photo_stem(title)
     assert not set('\\/:*?"<>|;%#') & set(stem) and stem
     # named after the title; several photos get _2, _3 ...
     a = pq.upsert({"title": title, "type": "Gift", "photos": ";".join([_upload(b"1"), _upload(b"2")])})
-    assert _files(pq.PHOTOS) == sorted([f"{stem}.png", f"{stem}_2.png"])
-    assert (pq.PHOTOS / f"{stem}.png").read_bytes() == b"1"
+    assert _files(wip) == sorted([f"{stem}.png", f"{stem}_2.png"])
+    assert (wip / f"{stem}.png").read_bytes() == b"1"
     # the CSV row holds each photo's address (from the project folder), and the file is really there
     addr = _csv_photos("active.csv", title)
-    assert addr == f"task_records/photos/{stem}.png;task_records/photos/{stem}_2.png" == a["photos"]
+    assert addr == f"task_records/photos/{pq.IN_PROGRESS_DIR}/{stem}.png;task_records/photos/{pq.IN_PROGRESS_DIR}/{stem}_2.png" == a["photos"]
     assert all((tmp / p).is_file() for p in addr.split(";"))
     assert pq.upsert({"title": "No pics"})["photos"] == "" and _csv_photos("active.csv", "No pics") == ""
     # changing the title renames the files
     a = pq.upsert({"id": a["id"], "title": "Dog", "photos": a["photos"]})
-    assert _files(pq.PHOTOS) == ["Dog.png", "Dog_2.png"]
+    assert _files(wip) == ["Dog.png", "Dog_2.png"]
     # removing a photo of an unfinished task deletes the file
     a = pq.upsert({"id": a["id"], "photos": a["photos"].split(";")[0]})
-    assert _files(pq.PHOTOS) == ["Dog.png"]
+    assert _files(wip) == ["Dog.png"]
     a = pq.upsert({"id": a["id"], "photos": a["photos"] + ";" + _upload(b"3")})
-    assert _files(pq.PHOTOS) == ["Dog.png", "Dog_2.png"]
+    assert _files(wip) == ["Dog.png", "Dog_2.png"]
     # finishing moves them to photos/finished_task_photos; un-finishing moves them back
     a = pq.upsert({"id": a["id"], "status": "Completed"})
-    assert _files(pq.PHOTOS) == [] and _files(fin) == ["Dog.png", "Dog_2.png"]
+    assert _files(wip) == [] and _files(fin) == ["Dog.png", "Dog_2.png"]
     assert a["photos"] == f"task_records/photos/{pq.FINISHED_DIR}/Dog.png;task_records/photos/{pq.FINISHED_DIR}/Dog_2.png"
     assert _csv_photos("completed.csv", "Dog") == a["photos"]  # a finished task stays in the local csv with its photo addresses
     a = pq.upsert({"id": a["id"], "status": "WIP"})
-    assert _files(fin) == [] and _files(pq.PHOTOS) == ["Dog.png", "Dog_2.png"]
+    assert _files(fin) == [] and _files(wip) == ["Dog.png", "Dog_2.png"]
     # finished tasks keep their photos while they exist; removing one photo from a finished task deletes that file
     a = pq.upsert({"id": a["id"], "status": "Completed"})
     a = pq.upsert({"id": a["id"], "photos": a["photos"].split(";")[0]})
@@ -236,7 +236,7 @@ def test_photos():
     assert _files(fin) == [] and [t["title"] for t in pq.load_tasks()] == ["No pics"]
     b = pq.upsert({"title": "Bee", "photos": _upload(b"b")})
     pq.delete_task(b["id"])
-    assert _files(pq.PHOTOS) == []
+    assert _files(wip) == []
     # same title on two tasks never clobbers a file
     c1 = pq.upsert({"title": "Same", "photos": _upload(b"c1")})
     c2 = pq.upsert({"title": "Same", "photos": _upload(b"c2")})
@@ -285,8 +285,8 @@ def test_legacy_rows_and_migration():
     finally: pq.ROOT = root
     assert not (tmp / "task records").exists() and not (tmp / "photos").exists()
     # photos are renamed after their task, finished ones filed away, and the csv holds the full address
-    assert (pq.PHOTOS / "Old.png").read_bytes() == b"1" and (pq.PHOTOS / pq.FINISHED_DIR / "Done one.png").read_bytes() == b"2"
-    assert _csv_photos("active.csv", "Old") == "task_records/photos/Old.png"
+    assert (pq.PHOTOS / pq.IN_PROGRESS_DIR / "Old.png").read_bytes() == b"1" and (pq.PHOTOS / pq.FINISHED_DIR / "Done one.png").read_bytes() == b"2"
+    assert _csv_photos("active.csv", "Old") == f"task_records/photos/{pq.IN_PROGRESS_DIR}/Old.png"
     assert _csv_photos("completed.csv", "Done one") == f"task_records/photos/{pq.FINISHED_DIR}/Done one.png"
     old = next(t for t in pq.load_tasks() if t["title"] == "Old")
     assert old["currency"] == ""
@@ -677,7 +677,7 @@ def test_first_run_creates_data_files():
         pq.ensure_data_files()
         for f in ("task_records/active.csv", "task_records/completed.csv", "task_records/time_records.csv", "settings.json"):
             assert (tmp / f).is_file(), f
-        assert (tmp / "task_records" / "photos" / pq.FINISHED_DIR).is_dir()
+        assert (tmp / "task_records" / "photos" / pq.FINISHED_DIR).is_dir() and (tmp / "task_records" / "photos" / pq.IN_PROGRESS_DIR).is_dir()
         assert pq.load_tasks() == [] and pq.load_records() == []
         # a deleted file comes back without touching the data in the others
         pq.save_tasks([{**{k: "" for k in pq.FIELDS}, "id": "a1", "title": "Keep", "status": "Ready"}])
