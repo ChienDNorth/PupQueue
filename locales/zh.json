@@ -17,7 +17,7 @@
   "pick_datetime": "选择日期与时间", "today": "今天", "tomorrow": "明天", "next_week": "下周", "done": "完成",
   "hour": "时", "minute": "分", "time": "时间", "none": "未设置",
   "client_name": "客户名称", "client_email": "客户邮箱", "socials": "社交媒体", "add_social": "+ 添加社交账号",
-  "notes": "其他信息", "photos": "参考图",
+  "notes": "其他信息", "photos": "参考图", "add_photos": "添加图片",
   "status": "状态", "created": "创建时间", "email_placeholder": "name@example.com",
   "filters": "筛选", "all": "全部", "only": "仅", "any": "不限", "yes": "已付款", "no": "未付款",
   "show_snoozed": "显示已推迟", "snoozed_until": "推迟至",

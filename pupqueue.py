@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.5", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.6", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -114,6 +114,11 @@ def migrate():
         organize_photos(t)
     if [t["photos"] for t in tasks] != stored:
         save_tasks(tasks)
+    used = {p for t in tasks for p in photo_list(t)}
+    for d in (PHOTOS, PHOTOS / IN_PROGRESS_DIR):  # uploads from a dialog that was never saved (the browser closed first)
+        for f in d.glob("*") if d.is_dir() else []:
+            if f.is_file() and photo_rel(f.resolve()) not in used:
+                f.unlink()
 
 
 def norm_photo(rel):

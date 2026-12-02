@@ -292,6 +292,14 @@ def test_legacy_rows_and_migration():
     assert old["currency"] == ""
     pq.upsert({"id": "ab12", "status": "WIP"})  # editing a legacy row must not fail
     assert next(t for t in pq.load_tasks() if t["id"] == "ab12")["status"] == "WIP"
+    # uploads nobody saved (browser closed with the dialog open) are deleted on the next start; saved photos stay
+    loose, top = _upload(b"x"), pq.PHOTOS / "stray.png"
+    top.write_bytes(b"y")
+    pq.ROOT = tmp
+    try: pq.migrate()
+    finally: pq.ROOT = root
+    assert not (tmp / loose).exists() and not top.exists()
+    assert _files(pq.PHOTOS / pq.IN_PROGRESS_DIR) == ["Old.png"] and _files(pq.PHOTOS / pq.FINISHED_DIR) == ["Done one.png"]
 
 def test_snooze_parks_in_waitlist_and_returns():
     _sandbox()

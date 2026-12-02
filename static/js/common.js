@@ -1910,7 +1910,7 @@ function edit(x = {}) {
     <label class="fld"><span>${t("client_email")}</span><input name="client_email" type="email" inputmode="email" placeholder="${t("email_placeholder")}" value="${esc(x.client_email)}"><em class="ferr"></em></label></div>
     <div class="fld"><span>${t("socials")} ${tip(t("info_socials"),undefined,0,"fields:tg-socials")}</span><div id="soc"></div><button type="button" id="addsoc">${t("add_social")}</button></div>
     <div class="fld"><span>${t("notes")} ${tip(kt("info_notes"),undefined,0,"shortcuts:sc-save_task")}</span><textarea name="notes" rows="4" aria-label="${t("notes")}">${esc(x.notes)}</textarea></div>
-    <div class="fld"><span>${t("photos")} ${tip(t("info_photos"),undefined,0,"data:set-fp")}</span><input type="file" id="file" accept="image/*" multiple><div class="thumbs" id="th"></div><div id="perr"></div></div></section>
+    <div class="fld"><span>${t("photos")} ${tip(t("info_photos"),undefined,0,"data:set-fp")}</span><div class="phrow"><div class="thumbs" id="th"></div><label class="addph"><input type="file" id="file" accept="image/*" multiple><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label></div><div id="perr"></div></div></section>
   </div>
   <div class="dfoot"><button type="button" id="cx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
   [
