@@ -2212,5 +2212,15 @@ addEventListener("pagehide", () => {
     keepalive: true
   });
 });
+// tell the server this page is open; it stops itself once every PupQueue page is closed
+const TAB = Math.random().toString(36).slice(2, 12),
+  ping = () => fetch("/api/ping", {
+    method: "POST",
+    body: TAB
+  }).catch(() => {});
+ping();
+setInterval(ping, 20000);
+addEventListener("pageshow", e => e.persisted && ping()); // back from the browser's page cache
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", TAB)); // after the countdown requests above
 let toastTimer;
 document.addEventListener("DOMContentLoaded", load);

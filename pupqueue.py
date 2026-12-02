@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.2", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.3", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -52,6 +52,8 @@ PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "proje
 ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "insights", "settings")}}  # a fixed list: no other file can be asked for
 FINISHED_DIR = "finished_task_photos"  # inside the photos folder
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
+TABS = {"_start": time.time()}  # open page id -> its last ping; "_start" stops a server whose browser never opened
+TAB_GONE_S, EMPTY_GRACE_S = 180, 10  # a background tab may ping only once a minute; the grace covers moving to another page
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
 ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
@@ -837,6 +839,22 @@ def google_sync():
         gsave(g)
 
 
+def watch_tabs(srv):
+    """Stop the server once no PupQueue page has been open for EMPTY_GRACE_S, so closing the browser doesn't leave it running."""
+    # Limitation: a tab the browser puts to sleep stops pinging, so the server stops under it; reopen PupQueue to continue
+    empty = None
+    while True:
+        time.sleep(1)
+        now = time.time()
+        for k, seen in list(TABS.items()):
+            if now - seen > TAB_GONE_S:
+                TABS.pop(k, None)
+        empty = None if TABS else empty or now
+        if empty and now - empty >= EMPTY_GRACE_S:
+            print("All PupQueue pages are closed, stopping.")
+            return srv.shutdown()
+
+
 def google_loop():
     while True:
         GSYNC.wait(600)  # after every change, and every 10 minutes so a failed push is tried again
@@ -949,6 +967,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path in ("/api/ping", "/api/bye"):  # page heartbeat: touches no data, so no lock and no calendar sync
+            tab = self._body().decode(errors="replace")
+            if re.fullmatch(r"[0-9a-z]{1,16}", tab):
+                TABS.pop("_start", None)
+                if self.path == "/api/ping":
+                    TABS[tab] = time.time()
+                else:
+                    TABS.pop(tab, None)
+            return self._send(200, {"ok": True})
         with DATA_LOCK:
             self._guard(self._post)
         GSYNC.set()  # any change may concern a synced event (a renamed item, a moved record)
@@ -1050,6 +1077,7 @@ if __name__ == "__main__":
         sys.exit()
     port = srv.server_port  # port 0 means the system picked one
     threading.Thread(target=google_loop, daemon=True).start()
-    print(f"PupQueue v{VERSION} running at http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    threading.Thread(target=watch_tabs, args=(srv,), daemon=True).start()
+    print(f"PupQueue v{VERSION} running at http://127.0.0.1:{port}  (stops when its pages are closed, or Ctrl+C)")
     webbrowser.open(f"http://127.0.0.1:{port}")
     srv.serve_forever()
