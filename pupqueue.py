@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.2", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -267,6 +267,16 @@ def save_settings(s):
 def ensure_settings_file():
     if not SETTINGS_FILE.exists():
         save_settings(load_settings())
+
+
+def ensure_data_files():
+    """First run (or a deleted file): create task_records/ with its photo folders, the empty csv files and settings.json."""
+    (PHOTOS / FINISHED_DIR).mkdir(parents=True, exist_ok=True)
+    if not all((RECORDS / n).exists() for n in ("active.csv", "completed.csv")):
+        save_tasks(load_tasks())  # keeps whatever rows the file that does exist holds
+    if not (RECORDS / "time_records.csv").exists():
+        save_records([])
+    ensure_settings_file()
 
 
 def import_settings(data):
@@ -1029,7 +1039,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     migrate()
-    ensure_settings_file()
+    ensure_data_files()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     ThreadingHTTPServer.allow_reuse_address = sys.platform != "win32"  # on Windows reuse lets a 2nd copy share the port and both write the CSVs
     try:

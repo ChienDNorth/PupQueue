@@ -665,3 +665,22 @@ def test_google_link_with_a_fake_google():
         assert pq.google_status()["error"] == "google_failed" and not pq.google_status()["connected"]
     finally:
         pq.google_call = real
+
+
+def test_first_run_creates_data_files():
+    tmp = Path(tempfile.mkdtemp())
+    saved = pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE
+    pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE = tmp / "task_records", tmp / "task_records" / "photos", tmp / "settings.json"
+    try:
+        pq.ensure_data_files()
+        for f in ("task_records/active.csv", "task_records/completed.csv", "task_records/time_records.csv", "settings.json"):
+            assert (tmp / f).is_file(), f
+        assert (tmp / "task_records" / "photos" / pq.FINISHED_DIR).is_dir()
+        assert pq.load_tasks() == [] and pq.load_records() == []
+        # a deleted file comes back without touching the data in the others
+        pq.save_tasks([{**{k: "" for k in pq.FIELDS}, "id": "a1", "title": "Keep", "status": "Ready"}])
+        (tmp / "task_records" / "completed.csv").unlink()
+        pq.ensure_data_files()
+        assert [t["title"] for t in pq.load_tasks()] == ["Keep"] and (tmp / "task_records" / "completed.csv").is_file()
+    finally:
+        pq.RECORDS, pq.PHOTOS, pq.SETTINGS_FILE = saved

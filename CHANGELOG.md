@@ -1,4 +1,6 @@
 # Changelog
+## v5.4.2
+- On first start (or if one was deleted), PupQueue creates all its folders and files next to itself: task_records/ with active.csv, completed.csv, time_records.csv and the photos folders, and settings.json. Everything is found relative to where PupQueue is, so the whole folder can be moved or copied to another computer.
 ## v5.4.1
 - Windows app: PupQueue.exe runs without installing Python. Put it in any folder and double-click it; the browser opens, and your tasks and settings are saved in that folder next to the exe. Close its window to stop it.
 - Opening PupQueue while it is already running now just opens it in the browser, instead of starting a second copy that could overwrite the first one's changes.
