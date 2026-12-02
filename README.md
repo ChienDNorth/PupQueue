@@ -9,6 +9,13 @@ Commission queue tracker. Python stdlib only, no install.
 - Pages: Queue (filters, a side list of projects), Board (drag between Waitlist/Ready/WIP/Completed), Projects (projects > tasks > todos as a tree), Calendar (time records and planned work by week or day), Insights (time worked, earnings, sources and returning customers over a chosen period), Settings.
 - Stopwatch: the ▶ button on any item records the time spent; Settings > Calendars connects Google Calendar (one-way copy of time records and planned work, using your own Google Cloud OAuth client of type Desktop app).
 
+## Windows exe
+Build a single `PupQueue.exe` (needs `pip install pyinstaller pillow`; Pillow only turns the logo into the icon):
+
+    python -m PyInstaller --noconfirm --onefile --name PupQueue --icon ../static/logo.png --add-data "../static;static" --add-data "../locales;locales" --distpath . --workpath build --specpath build pupqueue.py
+
+Put `PupQueue.exe` in any folder and double-click it: the browser opens and `task_records/` and `settings.json` are created next to the exe. Close the black window to stop. Opening it again while it runs just opens the browser.
+
 ## Branches / versions
 - `main` – released; `dev` – work in progress; features on `feature/<name>`. Tags `vX.Y.Z`.
 - See CHANGELOG.md.

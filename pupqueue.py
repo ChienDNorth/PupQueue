@@ -5,8 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.0", "北原啸ChienDNorth", 2026
-ROOT = Path(__file__).parent
+VERSION, AUTHOR, YEAR = "5.4.1", "北原啸ChienDNorth", 2026
+ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
+BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
@@ -212,7 +213,7 @@ def clean_settings(s):
     def need(ok, code):
         if not ok:
             raise ValueError(code)
-    need(isinstance(out["language"], str) and out["language"] in [f.stem for f in (ROOT / "locales").glob("*.json")], "invalid_language")
+    need(isinstance(out["language"], str) and out["language"] in [f.stem for f in (BUNDLE / "locales").glob("*.json")], "invalid_language")
     need(out["theme"] in ("auto", "light", "dark"), "invalid_theme")
     need(isinstance(out["currency"], str) and re.fullmatch(r"([A-Z]{3})?", out["currency"]), "invalid_currency")
     v = out["insight_currencies"]
@@ -778,7 +779,7 @@ def google_sync():
         if not g.get("refresh_token"):
             return
         s = load_settings()
-        words = json.loads((ROOT / "locales" / f"{s['language']}.json").read_text(encoding="utf-8"))
+        words = json.loads((BUNDLE / "locales" / f"{s['language']}.json").read_text(encoding="utf-8"))
         if s["agile"]:
             words.update({f"kind_{k}": words[f"kind_{k}_agile"] for k in PARENT_KIND})
         jobs, trash = gcal_jobs(load_records(), load_tasks(), words, g.get("calendar_id") or "primary"), g.get("trash", [])
@@ -885,11 +886,11 @@ class Handler(BaseHTTPRequestHandler):
         if p in ("/api/google/connect", "/oauth/google") and self.headers.get("Sec-Fetch-Dest", "document") != "document":
             return self._send(403, {"error": "forbidden"})  # only a real visit: another site's <img> could otherwise cancel a sign-in
         if p in PAGES:
-            self._file(ROOT / "static" / f"{PAGES[p]}.html", "text/html")
+            self._file(BUNDLE / "static" / f"{PAGES[p]}.html", "text/html")
         elif p in ASSETS:
-            self._file(ROOT / "static" / p[1:], ASSETS[p])
+            self._file(BUNDLE / "static" / p[1:], ASSETS[p])
         elif p == "/logo.png":
-            self._file(ROOT / "static" / "logo.png", "image/png")
+            self._file(BUNDLE / "static" / "logo.png", "image/png")
         elif p == "/api/state":
             with DATA_LOCK:  # build under the lock, send outside it so a slow browser can't stall saves
                 wake_snoozed()
@@ -902,7 +903,7 @@ class Handler(BaseHTTPRequestHandler):
                          "statuses": STATUSES, "version": VERSION, "settings_file": str(SETTINGS_FILE.resolve()),
                          "finished_photos": {"count": len(fin), "bytes": sum(f.stat().st_size for f in fin)}, "author": AUTHOR, "year": YEAR,
                          "languages": {f.stem: json.loads(f.read_text(encoding="utf-8"))["name"]
-                                       for f in sorted((ROOT / "locales").glob("*.json"))}}
+                                       for f in sorted((BUNDLE / "locales").glob("*.json"))}}
             self._send(200, state)
         elif p == "/api/settings/file":
             with DATA_LOCK:
@@ -928,7 +929,7 @@ class Handler(BaseHTTPRequestHandler):
             google_finish(urlsplit(self.path).query, self.server.server_port)
             self._send(302, b"", headers={"Location": "/settings#calendars:set-google"})
         elif m := re.fullmatch(r"/locales/([a-z\-]+)\.json", p):
-            self._file(ROOT / "locales" / f"{m[1]}.json", "application/json")
+            self._file(BUNDLE / "locales" / f"{m[1]}.json", "application/json")
         elif p.startswith("/photos/"):
             with DATA_LOCK:  # a save renaming this photo waits for the read (Windows can't rename an open file)
                 f = photo_file("photos/" + unquote(p[8:]))  # resolves inside photos/ only: blocks path traversal
@@ -1030,7 +1031,13 @@ if __name__ == "__main__":
     migrate()
     ensure_settings_file()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # localhost only: no auth
+    ThreadingHTTPServer.allow_reuse_address = sys.platform != "win32"  # on Windows reuse lets a 2nd copy share the port and both write the CSVs
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)  # localhost only: no auth
+    except OSError:
+        print(f"Port {port} is in use: PupQueue is probably already running, opening it.")
+        webbrowser.open(f"http://127.0.0.1:{port}")
+        sys.exit()
     port = srv.server_port  # port 0 means the system picked one
     threading.Thread(target=google_loop, daemon=True).start()
     print(f"PupQueue v{VERSION} running at http://127.0.0.1:{port}  (Ctrl+C to stop)")
