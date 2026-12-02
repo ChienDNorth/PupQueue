@@ -1,4 +1,6 @@
 # Changelog
+## v5.4.4
+- Logged work and planned blocks show the item's drawing type before its title, like "Commission - Test3" or "Drawing Swap - Test4", on the Calendar page and in the events copied to Google Calendar (already copied events are renamed at the next sync). Items without a type show just the title.
 ## v5.4.3
 - PupQueue stops by itself when you close it in the browser: about 10 seconds after the last PupQueue tab or window is closed, the server (and its black window) ends, so nothing keeps running in the background. Moving between pages or reloading doesn't stop it.
 - If the browser closes without saying goodbye (a crash, or a tab put to sleep), PupQueue stops after 3 minutes without hearing from any page. Open PupQueue again to continue.

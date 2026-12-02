@@ -552,6 +552,8 @@ def test_google_calendar_jobs_and_config():
     assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary") == []  # unchanged: nothing to send
     pq.upsert({"id": p["id"], "title": "Proj 2"})  # renaming a parent changes the event: sent again, to the same event
     assert [(j[0], j[2]) for j in pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")] == [(rid, "ev1")]
+    pq.upsert({"id": t["id"], "type": "Commission"})  # the drawing type leads the title
+    assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")[0][3]["summary"] == "🎨 Commission - Paint"
     # settings: the secret is kept when left blank and never shown; another calendar moves the events
     pq.google_config({"client_id": "cid", "client_secret": "S3CRET", "calendar_id": ""})
     pq.google_config({"client_id": "cid", "client_secret": "", "calendar_id": "x@group.calendar.google.com"})

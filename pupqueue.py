@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.3", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.4", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -737,7 +737,7 @@ def gcal_jobs(recs, tasks, words, cal):
         info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {t['priority']}",
                                        t["due"] and f"{w('due_short')}: {t['due'][:16].replace('T', ' ')}") if x)]
         info += [f"{w(k)}: {t[k]}" for k in ("type", "client_name", "notes") if t[k]]
-        body = {"summary": f"{t['emoji']} {t['title']}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
+        body = {"summary": f"{t['emoji']} {' - '.join(x for x in (t['type'], t['title']) if x)}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
                 "description": "\n".join(x for x in (words["gcal_planned" if r["plan"] else "gcal_spent"], " › ".join(path), r["note"]) if x) + "\n\n" + "\n".join(info),
                 "start": {"dateTime": aware(r["start"])}, "end": {"dateTime": aware(r["end"])},
                 "extendedProperties": {"private": {"pupqueue": r["id"]}}}
