@@ -12,7 +12,7 @@ PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort"]  # snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared"]  # snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
 PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
 DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
@@ -30,6 +30,7 @@ DEFAULT_SETTINGS = {
     "title_order": list(TITLE_PARTS),  # parts of the displayed title, in order
     "shortcuts": {"save_task": "Shift+Enter", "finish_field": "Enter", "move_up": "Alt+ArrowUp", "move_down": "Alt+ArrowDown", "cross_out": "X", "add_tag": ","},  # written like the page records them
     "completed_limit": 10,  # how many of the latest completed tasks the board shows
+    "completed_auto_clear": 0,  # 0 = never; else keep only this many uncleared completed items, clearing the oldest
     "ready_priorities": ["Critical", "High", "Medium"],  # new tasks with these priorities start in Ready, the rest in Waitlist
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
     "animations": True,  # off = the page shows no animations (the Mark done countdown bar still runs)
@@ -235,6 +236,8 @@ def clean_settings(s):
     need(isinstance(v, list) and all(isinstance(x, str) for x in v) and len(set(v)) == len(v) and "title" in v and all(x in TITLE_PARTS for x in v), "invalid_title_order")
     v = out["completed_limit"]
     need(type(v) is int and 1 <= v <= 500, "invalid_completed_limit")
+    v = out["completed_auto_clear"]
+    need(type(v) is int and 0 <= v <= 10000, "invalid_completed_limit")
     v = out["ready_priorities"]
     need(isinstance(v, list) and all(x in PRIORITIES for x in v), "invalid_priority")
     out["ready_priorities"] = [p for p in PRIORITIES if p in v]
@@ -343,6 +346,7 @@ def clean_task(data, old=None):
     t["paid"] = "1" if str(t["paid"]) in ("1", "true", "True") else ""
     t["payment_method"] = t["payment_method"].strip()[:40] if t["paid"] else ""
     t["crossed"] = "1" if str(t["crossed"]) in ("1", "true", "True") else ""
+    t["cleared"] = "1" if str(t["cleared"]) in ("1", "true", "True") else ""
     t["emoji"] = t["emoji"].strip()[:16]  # room for one emoji built from several characters (skin tone, joined emoji)
     if not t["id"]:
         t["id"], t["created"] = uuid.uuid4().hex[:8], datetime.now().isoformat(timespec="minutes")
@@ -372,7 +376,7 @@ def upsert(data):
     elif "status" in data and new["snoozed_from"]:  # moved by hand while snoozed: that ends the snooze
         new["snoozed_until"] = new["snoozed_from"] = ""
     if new["status"] != "Completed":
-        new["completed_at"] = new["crossed"] = ""  # crossed out = finished as dropped; reopening clears it
+        new["completed_at"] = new["crossed"] = new["cleared"] = ""  # crossed out = finished as dropped; reopening clears it
     elif not old or old["status"] != "Completed":
         new["completed_at"] = datetime.now().isoformat(timespec="minutes")
     for rel in set(photo_list(old)) - set(photo_list(new)):  # photos removed from the task
@@ -383,6 +387,19 @@ def upsert(data):
         pull_parents(tasks, new)
     save_tasks(tasks)
     return new
+
+
+def clear_completed(keep=0):
+    """Hide finished items from the board's Completed column (they stay in the csv); keep = how many of the latest to leave."""
+    tasks = load_tasks()
+    done = sorted((t for t in tasks if t["status"] == "Completed" and not t["cleared"]), key=lambda t: t["completed_at"], reverse=True)[keep:]
+    if not done:
+        return 0
+    ensure_writable()
+    for t in done:
+        t["cleared"] = "1"
+    save_tasks(tasks)
+    return len(done)
 
 
 def pull_parents(tasks, child):
@@ -876,6 +893,8 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/state":
             with DATA_LOCK:  # build under the lock, send outside it so a slow browser can't stall saves
                 wake_snoozed()
+                if load_settings()["completed_auto_clear"]:
+                    clear_completed(load_settings()["completed_auto_clear"])
                 log_passed_plans()
                 fin = finished_photos()
                 state = {"tasks": [view(t) for t in load_tasks()], "settings": load_settings(),
@@ -968,6 +987,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, google_status())
             elif self.path == "/api/google/sync":
                 self._send(200, google_status())  # do_POST wakes the sync thread
+            elif self.path == "/api/completed/clear":
+                self._send(200, {"cleared": clear_completed()})
             elif self.path == "/api/photos/clear-finished":
                 self._send(200, clear_finished_photos())
             elif self.path == "/api/upload":

@@ -308,6 +308,7 @@ const setItems = () => [
   ["structure", "set-todo-order", "todo_done_last"],
   ["structure", "set-delch", "delete_children"],
   ["board", "set-completed", "completed_limit"],
+  ["board", "set-autoclear", "completed_auto_clear"],
   ["board", "set-todos", "todos_on_board"],
   ["calendar", "set-rwip", "records_to_wip"],
   ["newtask", "sdp", "default_priority"],
@@ -318,6 +319,7 @@ const setItems = () => [
   ["fields", "tg-socials", "socials_label"],
   ["fields", "tg-title", "title_format"],
   ["payments", "scur", "currency"],
+  ["payments", "set-icur", "insight_currencies"],
   ["payments", "tg-pay", "payment_methods_label"], ...Object.keys(S.settings
     .shortcuts).map(k => ["shortcuts", "sc-" + k, "sc_" + k]),
   ["data", "set-fp", "finished_photos"],
@@ -707,7 +709,7 @@ function chrome() {
   };
 }
 const DONE_MS = 7000,
-  pending = {}; // task id -> {start, timer} while a Mark done countdown runs
+  pending = {}; // task id -> its Mark done countdown (see cdStart)
 const CHECK = "M140 255L240 375L410 165";
 const doneIcon = on => on ?
   `<svg viewBox="0 0 550 550" aria-hidden="true"><circle cx="275" cy="275" r="275" fill="#00873a"/><path d="${CHECK}" fill="none" stroke="#fff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></svg>` :
@@ -717,12 +719,54 @@ const doneBtn = (x, txt) => {
   return x.status == "Completed" ? "" :
     `<button type="button" class="${txt?"sm":"ib"} mdone" data-a="done" data-id="${x.id}" aria-pressed="${!!p}" aria-label="${t("mark_done")}" title="${t(p?"done_undo_hint":"mark_done")}">${doneIcon(p)}${txt?t("mark_done"):""}</button>`;
 }; // icon only; the label stays "Mark done" and aria-pressed tells whether the countdown runs
-const doneBar = x => {
-  const p = pending[x.id];
-  return p ?
-    `<div class="cd"><i style="animation-duration:${DONE_MS}ms;animation-delay:-${Date.now()-p.start}ms"></i></div>` :
-    "";
+// Mark done and the Completed column's broom count down 7 seconds: a second click cancels, pointing at the button again pauses
+// a countdown is {key, go, left, t0, timer, back}; t0 = null while paused, back = the pointer has left its button once
+const cdLeft = c => c.left - (c.t0 ? Date.now() - c.t0 : 0);
+const cdBar = c => c ?
+  `<div class="cd" data-cd="${c.key}"><i style="animation-duration:${DONE_MS}ms;animation-delay:-${DONE_MS-cdLeft(c)}ms;animation-play-state:${c.t0?"running":"paused"}"></i></div>` : "";
+const cdRun = (c, on) => {
+  if (!c || !!c.t0 == on) return;
+  if (on) {
+    c.t0 = Date.now();
+    c.timer = setTimeout(c.go, c.left);
+  } else {
+    clearTimeout(c.timer);
+    c.left = cdLeft(c);
+    c.t0 = null;
+  }
+  document.querySelectorAll(`[data-cd="${c.key}"] i`).forEach(i => i.style.animationPlayState = on ? "running" : "paused");
 };
+const cdStart = (key, go) => {
+  const c = {
+    key,
+    go,
+    left: DONE_MS,
+    t0: null
+  };
+  cdRun(c, true);
+  return c;
+};
+const cdOf = b => b.dataset.a == "clear" ? clearing : pending[b.dataset.id];
+document.addEventListener("mouseover", e => {
+  const b = e.target.closest?.('[data-a="clear"],[data-a="done"]'),
+    c = b && cdOf(b);
+  if (c?.back) cdRun(c, false);
+});
+document.addEventListener("mouseout", e => {
+  const b = e.target.closest?.('[data-a="clear"],[data-a="done"]'),
+    c = b && cdOf(b);
+  if (c && !b.contains(e.relatedTarget)) {
+    c.back = true;
+    cdRun(c, true);
+  }
+});
+let clearing = null; // the broom's countdown
+const BROOM =
+  `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 3l-7.5 7.5"/><path d="M8.5 9.5l6 6"/><path d="M8.5 9.5C6 10 4 12 3 15l2 1 1.5-1.5L6 17l2.5 1.5L10 17l.5 3c3-1 5-3 5.5-5.5"/></svg>`;
+const clearBtn = () =>
+  `<button type="button" class="ib clr ${clearing?"on":""}" data-a="clear" aria-pressed="${!!clearing}" aria-label="${t("clear_completed")}" title="${t(clearing?"clear_undo_hint":"clear_hint")}">${BROOM}</button>`;
+const clearBar = () => cdBar(clearing);
+const doneBar = x => cdBar(pending[x.id]);
 /* ---------- stopwatch and time records ---------- */
 const running = () => R.find(r => !r.end);
 const secsOf = r => Math.max(0, ((r.end ? new Date(r.end) : new Date()) - new Date(r.start)) / 1000);
@@ -1423,26 +1467,37 @@ async function act(a, id, btn) {
       snoozed_until: ""
     });
     load();
+  } else if (a == "clear") {
+    if (clearing) {
+      clearTimeout(clearing.timer);
+      clearing = null;
+    } else clearing = cdStart("clear", async () => {
+      clearing = null;
+      try {
+        await api("POST", "/api/completed/clear");
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
+    });
+    render();
   } else if (a ==
     "done") { // first click starts the countdown, a second click within it cancels
     if (pending[id]) {
       clearTimeout(pending[id].timer);
       delete pending[id];
-    } else pending[id] = {
-      start: Date.now(),
-      timer: setTimeout(async () => {
-        delete pending[id];
-        try {
-          await api("POST", "/api/tasks", {
-            id,
-            status: "Completed"
-          });
-        } catch (er) {
-          flash(er.message, true);
-        }
-        load();
-      }, DONE_MS)
-    };
+    } else pending[id] = cdStart(id, async () => {
+      delete pending[id];
+      try {
+        await api("POST", "/api/tasks", {
+          id,
+          status: "Completed"
+        });
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
+    });
     render();
   }
 }
@@ -1465,6 +1520,17 @@ function askChildren(msg) {
     });
   });
 } // Escape cancels
+// a yes/no question in the page's own window style instead of the browser's confirm(); resolves true for OK
+function askOk(msg, ok) {
+  const d = $("#ask");
+  d.innerHTML =
+    `<form method="dialog"><p style="margin-top:0">${esc(msg)}</p><div class="dfoot"><button value="">${t("cancel")}</button><button value="ok" class="primary">${esc(ok)}</button></div></form>`;
+  d.showModal();
+  return new Promise(r => {
+    $("form", d).onsubmit = e => r(e.submitter?.value == "ok");
+    d.oncancel = () => r(false);
+  });
+}
 
 /* ---------- detail drawer ---------- */
 function detail() {
@@ -2131,15 +2197,20 @@ patch) { // every setting saves as soon as it changes; saves go out one after an
     } // show the problem, then fall back to what the server really has
   });
 }
-// leaving the page while a Mark done countdown runs finishes it, as if the countdown had ended
-addEventListener("pagehide", () => Object.keys(pending).forEach(id => fetch(
-  "/api/tasks", {
+// leaving the page while a Mark done or Clear countdown runs finishes it, as if the countdown had ended
+addEventListener("pagehide", () => {
+  Object.keys(pending).forEach(id => fetch("/api/tasks", {
     method: "POST",
     body: JSON.stringify({
       id,
       status: "Completed"
     }),
     keepalive: true
-  })));
+  }));
+  if (clearing) fetch("/api/completed/clear", {
+    method: "POST",
+    keepalive: true
+  });
+});
 let toastTimer;
 document.addEventListener("DOMContentLoaded", load);

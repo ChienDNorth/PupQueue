@@ -201,6 +201,9 @@ function page(m) {
     board: () => card(t("completed_limit"),
         `<input id="set-completed" type="number" min="1" max="500" step="1" value="${s.completed_limit}" aria-label="${t("completed_limit")}">`,
         t("completed_limit_hint")) +
+      card(t("completed_auto_clear"),
+        `<input id="set-autoclear" type="number" min="0" max="10000" step="1" value="${s.completed_auto_clear}" aria-label="${t("completed_auto_clear")}"><p class="note">${t("completed_auto_clear_hint")}</p><button type="button" class="sm danger" id="clrdone">${t("clear_completed")}</button>`
+        ) +
       card(kt("todos_on_board"), tipChk("set-todos", s.todos_on_board, kt(
         "todos_on_board_on"), kt("todos_on_board_hint"))),
     calendar: () => card(t("records_to_wip"), tipChk("set-rwip", s.records_to_wip, t(
@@ -364,6 +367,25 @@ function page(m) {
         flash(t("err_invalid_completed_limit"), true);
         e.target.value = S.settings.completed_limit;
       }
+    };
+    $("#set-autoclear").onchange = e => {
+      const v = +e.target.value;
+      if (Number.isInteger(v) && v >= 0 && v <= 10000) saveSettings({
+        completed_auto_clear: v
+      });
+      else {
+        flash(t("err_invalid_auto_clear"), true);
+        e.target.value = S.settings.completed_auto_clear;
+      }
+    };
+    $("#clrdone").onclick = async () => {
+      if (!await askOk(t("confirm_clear_completed"), t("clear_completed"))) return;
+      try {
+        flash(t("cleared_n").replace("{n}", (await api("POST", "/api/completed/clear")).cleared));
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
     };
   }
   if (stab == "structure") {

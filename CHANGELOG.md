@@ -8,6 +8,10 @@
 - A job is any item with a price or client information; time and payments on the items inside it count toward it. Earned counts paid items by their paid time (the amount paid, or the price when that's empty). Planned time isn't counted.
 - Calendar: a planned block is logged as time spent automatically once its end time has passed (its item moves to WIP, like logging it by hand).
 - Earned shows the money in every currency. Settings > Payments > Currencies shown on Insights picks which are shown; the others fold into "+N". Pointing at the amounts (or Tab to them) unfolds all of them, also when they don't fit the tile.
+- Board: a broom button at the top right of the Completed column clears the column after 7 seconds (the items stay saved; reopening one brings it back). Click it again within the countdown to undo; pointing at it again pauses the countdown.
+- Settings > Board > Clean up Completed: keep only the latest N finished items in the Completed column and clear older ones automatically (0 = never), and a Clear Completed now button that asks first.
+- Mark done: pointing at the button again during its countdown pauses it, like the Completed broom. Both countdown bars move more smoothly.
+- The Completed column's info explains that only the newest 10 are shown by default and that this can be changed in Settings.
 - Fixed: in the window for a new or edited item, fields other than the title couldn't be clicked.
 ## v5.3.0
 - Calendar page: events from your linked Google Calendar now show next to your time records, timed ones as light-blue blocks in the day and all-day ones under the date. They are read-only here; click one to open it in Google Calendar. PupQueue's own copied events aren't shown twice.

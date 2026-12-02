@@ -412,6 +412,19 @@ def test_projects_tasks_todos():
     assert (x["status"], x["crossed"]) == ("Completed", "1")
     x = pq.upsert({"id": x["id"], "status": "Waitlist"})
     assert (x["status"], x["crossed"]) == ("Waitlist", "")
+    # clearing hides finished items from the board but keeps them; auto clear keeps the latest n; reopening un-clears
+    for n in range(3): pq.upsert({"title": f"C{n}", "status": "Completed"})
+    tasks = pq.load_tasks()
+    for t in tasks: t["completed_at"] = f"2999-01-0{int(t['title'][1])+1}T10:00" if re.fullmatch(r"C\d", t["title"]) else t["completed_at"]
+    pq.save_tasks(tasks)
+    keep = lambda: sorted(t["title"] for t in pq.load_tasks() if t["status"] == "Completed" and not t["cleared"])
+    pq.clear_completed(2)
+    assert [x for x in keep() if x.startswith("C")] == ["C1", "C2"]
+    c2 = next(t for t in pq.load_tasks() if t["title"] == "C2")
+    assert pq.upsert({"id": c2["id"], "cleared": True})["cleared"] == "1" and pq.upsert({"id": c2["id"], "status": "WIP"})["cleared"] == ""
+    assert pq.clear_completed() >= 1 and keep() == [] and any(t["title"] == "C0" for t in pq.load_tasks())
+    try: pq.save_settings({**pq.load_settings(), "completed_auto_clear": -1}); assert False
+    except ValueError as e: assert str(e) == "invalid_completed_limit"
     # new items sort after older ones; reorder() sets a hand-made order and checks its input
     a, b = pq.upsert({"title": "A", "kind": "todo"}), pq.upsert({"title": "B", "kind": "todo"})
     assert int(a["sort"]) <= int(b["sort"])
