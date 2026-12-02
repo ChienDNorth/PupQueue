@@ -1,4 +1,7 @@
 # Changelog
+## v5.4.6
+- Photos uploaded in a task window that was never saved (the browser or PupQueue closed first) are deleted the next time PupQueue starts, so every kept photo belongs to a task and sits in in_progress_photos/ or finished_task_photos/.
+- The task window's photo picker is now an "Add photos" tile next to the thumbnails instead of the browser's plain file button.
 ## v5.4.5
 - Uploaded photos of unfinished tasks are now kept in task_records/photos/in_progress_photos/, next to finished_task_photos/. Finishing a task still moves its photos to finished_task_photos/ (and back if it is reopened); Settings > Data still clears the finished photos. Photos already in task_records/photos/ move into in_progress_photos/ the next time PupQueue starts.
 ## v5.4.4

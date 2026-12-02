@@ -17,7 +17,7 @@
   "pick_datetime": "Pick a date & time", "today": "Today", "tomorrow": "Tomorrow", "next_week": "Next week", "done": "Done",
   "hour": "Hour", "minute": "Minute", "time": "Time", "none": "Not set",
   "client_name": "Client name", "client_email": "Client email", "socials": "Social media", "add_social": "+ Add social",
-  "notes": "Other information", "photos": "Reference photos",
+  "notes": "Other information", "photos": "Reference photos", "add_photos": "Add photos",
   "status": "Status", "created": "Created", "email_placeholder": "name@example.com",
   "filters": "Filters", "all": "All", "only": "Only", "any": "Any", "yes": "Paid", "no": "Unpaid",
   "show_snoozed": "Show snoozed", "snoozed_until": "Snoozed until",
