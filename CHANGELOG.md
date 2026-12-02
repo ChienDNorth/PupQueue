@@ -1,4 +1,7 @@
 # Changelog
+## v5.4.1
+- Windows app: PupQueue.exe runs without installing Python. Put it in any folder and double-click it; the browser opens, and your tasks and settings are saved in that folder next to the exe. Close its window to stop it.
+- Opening PupQueue while it is already running now just opens it in the browser, instead of starting a second copy that could overwrite the first one's changes.
 ## v5.4.0
 - New Insights page (/insights): totals and charts of your logged work for the last 7 days, 30 days, 12 months or a custom range, each compared with the period before.
 - Tiles show the time worked, money earned (per currency), jobs worked on or finished, and the number of returning customers.

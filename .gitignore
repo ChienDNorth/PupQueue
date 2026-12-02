@@ -5,3 +5,6 @@ task_records/
 task records/
 photos/
 /settings.json
+# exe build output
+build/
+/PupQueue.exe
