@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.4", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.5", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -50,7 +50,7 @@ TIME_FIELDS = ["id", "item", "start", "end", "plan", "note", "remind", "gcal_id"
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
 PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/insights": "insights", "/settings": "settings"}  # address -> static/<name>.html
 ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "insights", "settings")}}  # a fixed list: no other file can be asked for
-FINISHED_DIR = "finished_task_photos"  # inside the photos folder
+FINISHED_DIR, IN_PROGRESS_DIR = "finished_task_photos", "in_progress_photos"  # inside the photos folder
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
 TABS = {"_start": time.time()}  # open page id -> its last ping; "_start" stops a server whose browser never opened
 TAB_GONE_S, EMPTY_GRACE_S = 180, 10  # a background tab may ping only once a minute; the grace covers moving to another page
@@ -148,8 +148,8 @@ def free_path(folder, stem, suffix):
 
 
 def organize_photos(t):
-    """Name photos after the task title (title.png, title_2.png, ...); completed tasks keep them in photos/finished_task_photos/."""
-    folder = (PHOTOS / FINISHED_DIR if t["status"] == "Completed" else PHOTOS).resolve()
+    """Name photos after the task title (title.png, title_2.png, ...); in photos/finished_task_photos/ once completed, else photos/in_progress_photos/."""
+    folder = (PHOTOS / (FINISHED_DIR if t["status"] == "Completed" else IN_PROGRESS_DIR)).resolve()
     stem, kept = photo_stem(t["title"]), []
     for rel in photo_list(t):
         src = photo_file(rel)
@@ -191,9 +191,9 @@ def clear_finished_photos():
 
 def delete_unsaved_photo(name):
     """Remove an uploaded photo that no task references (dialog cancelled / thumbnail removed before saving)."""
-    rel = f"{RECORDS.name}/photos/{name}"
+    rel = f"{RECORDS.name}/photos/{IN_PROGRESS_DIR}/{name}"
     f = photo_file(rel)
-    if f and f.parent == PHOTOS.resolve() and not any(rel in photo_list(t) for t in load_tasks()):
+    if f and f.parent == (PHOTOS / IN_PROGRESS_DIR).resolve() and not any(rel in photo_list(t) for t in load_tasks()):
         f.unlink()
 
 
@@ -273,7 +273,8 @@ def ensure_settings_file():
 
 def ensure_data_files():
     """First run (or a deleted file): create task_records/ with its photo folders, the empty csv files and settings.json."""
-    (PHOTOS / FINISHED_DIR).mkdir(parents=True, exist_ok=True)
+    for d in (FINISHED_DIR, IN_PROGRESS_DIR):
+        (PHOTOS / d).mkdir(parents=True, exist_ok=True)
     if not all((RECORDS / n).exists() for n in ("active.csv", "completed.csv")):
         save_tasks(load_tasks())  # keeps whatever rows the file that does exist holds
     if not (RECORDS / "time_records.csv").exists():
@@ -1036,10 +1037,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("unsupported_image")
                 if int(self.headers.get("Content-Length", 0)) > PHOTO_MAX:  # checked before reading: a huge file would fill memory and hold up every save
                     raise ValueError("file_too_big")
-                PHOTOS.mkdir(parents=True, exist_ok=True)
+                (PHOTOS / IN_PROGRESS_DIR).mkdir(parents=True, exist_ok=True)
                 name = f"{uuid.uuid4().hex[:10]}.{ext}"
-                (PHOTOS / name).write_bytes(self._body())
-                self._send(200, {"path": f"{RECORDS.name}/photos/{name}"})
+                (PHOTOS / IN_PROGRESS_DIR / name).write_bytes(self._body())
+                self._send(200, {"path": f"{RECORDS.name}/photos/{IN_PROGRESS_DIR}/{name}"})
             else:
                 self._send(404, {"error": "not found"})
         except (ValueError, KeyError) as e:
