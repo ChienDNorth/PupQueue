@@ -224,6 +224,9 @@ function page(m) {
     payments: () => card(t("currency"),
         `<select id="scur" aria-label="${t("currency")}">${opt("",`${t("currency_auto")} (${L.default_currency||"USD"})`,s.currency)}${(CURS.includes(s.currency)||!s.currency?CURS:[...CURS,s.currency]).map(c=>opt(c,c,s.currency)).join("")}</select>`
         ) +
+      card(t("insight_currencies"),
+        `<div id="set-icur">${[...new Set([...CURS,...T.map(cur),...s.insight_currencies])].map(c=>`<label class="chk"><input type="checkbox" data-icur="${esc(c)}" ${s.insight_currencies.includes(c)?"checked":""}> ${esc(c)}</label>`).join("")}</div><p class="note">${t("insight_currencies_hint")}</p>`
+        ) +
       card(t("payment_methods_label"),
         `<div class="tags" id="tg-pay"></div><label>${t("payment_icons")}</label><div id="pay-icons"></div>`,
         t("tag_hint")),
@@ -467,6 +470,10 @@ function page(m) {
     $("#scur").onchange = e => saveSettings({
       currency: e.target.value
     });
+    m.querySelectorAll("[data-icur]").forEach(c => c.onchange = () =>
+      saveSettings({
+        insight_currencies: [...m.querySelectorAll("[data-icur]:checked")].map(i => i.dataset.icur)
+      }));
     const icons = $("#pay-icons"),
       drawIcons = () => {
         const ps = S.settings;

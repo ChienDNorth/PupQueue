@@ -1,12 +1,14 @@
 # Changelog
 ## v5.4.0
 - New Insights page (/insights): totals and charts of your logged work for the last 7 days, 30 days, 12 months or a custom range, each compared with the period before.
-- Tiles show the time worked, money earned (per currency), jobs worked on or finished, and the share of returning customers.
+- Tiles show the time worked, money earned (per currency), jobs worked on or finished, and the number of returning customers.
 - Column charts of the time worked and money earned per day (per month for longer ranges, per year past three years); point at or Tab to a column to see its value.
-- "Where the work comes from" ranks platforms (a job's first social media) or drawing types by time worked, jobs or money earned, with the share of each.
+- "Where the work comes from" ranks platforms (the client's first social media) or drawing types by time worked, jobs or money earned, with the share of each.
 - Customers lists everyone with a job in the period, with their jobs, time and earnings. Jobs with the same client name, email or social media handle are one customer; one with two or more jobs in all is marked Returning.
 - A job is any item with a price or client information; time and payments on the items inside it count toward it. Earned counts paid items by their paid time (the amount paid, or the price when that's empty). Planned time isn't counted.
 - Calendar: a planned block is logged as time spent automatically once its end time has passed (its item moves to WIP, like logging it by hand).
+- Earned shows the money in every currency. Settings > Payments > Currencies shown on Insights picks which are shown; the others fold into "+N". Pointing at the amounts (or Tab to them) unfolds all of them, also when they don't fit the tile.
+- Fixed: in the window for a new or edited item, fields other than the title couldn't be clicked.
 ## v5.3.0
 - Calendar page: events from your linked Google Calendar now show next to your time records, timed ones as light-blue blocks in the day and all-day ones under the date. They are read-only here; click one to open it in Google Calendar. PupQueue's own copied events aren't shown twice.
 - Calendar page: clicking a time record or planned block opens its item's details panel, like on the Queue. To change or delete the record itself, click it under Time records there (dragging it on the calendar still works too).

@@ -24,6 +24,7 @@ DEFAULT_SETTINGS = {
     "default_priority": "Medium",
     "socials": ["QQ", "Twitter", "Vgen", "Mihuashi"],
     "currency": "",  # "" = follow the language (en -> USD, zh -> CNY, see locales/*.json)
+    "insight_currencies": [],  # currencies Insights shows unfolded under Earned; [] = all of them
     "theme": "auto",  # auto = follow the system, or light / dark
     "default_due_time": "00:00",  # time of day filled in when a due date is picked
     "title_order": list(TITLE_PARTS),  # parts of the displayed title, in order
@@ -213,6 +214,9 @@ def clean_settings(s):
     need(isinstance(out["language"], str) and out["language"] in [f.stem for f in (ROOT / "locales").glob("*.json")], "invalid_language")
     need(out["theme"] in ("auto", "light", "dark"), "invalid_theme")
     need(isinstance(out["currency"], str) and re.fullmatch(r"([A-Z]{3})?", out["currency"]), "invalid_currency")
+    v = out["insight_currencies"]
+    need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[A-Z]{3}", x) for x in v), "invalid_currency")
+    out["insight_currencies"] = list(dict.fromkeys(v))
     need(isinstance(out["default_due_time"], str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", out["default_due_time"]), "invalid_time")
     need(out["default_priority"] in PRIORITIES, "invalid_priority")
     for k in ("types", "socials", "payment_methods"):

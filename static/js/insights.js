@@ -177,12 +177,26 @@ function page(m) {
     bs = buckets(a, b),
     curs = Object.keys(c.earned).sort((x, y) => c.earned[y] - c.earned[x]),
     cu = curs.includes(iv.cur) ? iv.cur : curs[0] || defCur();
+  // Earned shows every currency: the ones ticked in Settings (all when none is) open, the rest folded until pointed at
+  const pick = S.settings.insight_currencies,
+    fold = curs.filter(k => pick.length && !pick.includes(k)),
+    open = curs.filter(k => !fold.includes(k)),
+    shown = open.length ? open : [pick.find(k => !curs.includes(k)) || cu],
+    earnedAll = [...shown, ...fold].map(k => money(c.earned[k] || 0, k)),
+    earnedHtml = `<span class="imoney" tabindex="0" aria-label="${esc(earnedAll.join(", "))}">${shown.map(k=>`<span>${money(c.earned[k]||0,k)}</span>`).join("")}${fold.map(k=>`<span class="fold">${money(c.earned[k],k)}</span>`).join("")}${fold.length?`<em aria-hidden="true">+${fold.length}</em>`:""}</span>`;
   // the columns' values: hours worked and money earned per column
   const hours = bs.l.map(k => c.work.reduce((s, w) => s + Math.max(0, Math.min(w.e, k.b) - Math.max(w.s, k.a)), 0) / 36e5),
     earn = bs.l.map(k => c.paid.filter(q => q.cur == cu && q.at >= k.a && q.at < k.b).reduce((s, q) => s + q.amt, 0));
-  // where the work comes from: per platform (the job's first social media) or drawing type
+  // where the work comes from: per platform (the client's first social media, from their earliest job that has one) or drawing type
+  const allJobs = T.filter(x => isJob(x) && c.jobOf(x.id) == x),
+    custOf = customerOf(allJobs),
+    netOf = {};
+  [...allJobs].sort((x, y) => x.created.localeCompare(y.created)).forEach(x => {
+    const n = safe(x.client_socials).find(s => s.net && s.handle?.trim())?.net;
+    if (n) netOf[custOf[x.id]] ??= n;
+  });
   const none = t("ins_no_source"),
-    src = x => !x ? t("ins_no_job") : iv.by == "net" ? safe(x.client_socials).find(s => s.net)?.net || none : x.type || none,
+    src = x => !x ? t("ins_no_job") : iv.by == "net" ? netOf[custOf[x.id]] || none : x.type || none,
     rows = {},
     row = k => rows[k] ??= {
       k,
@@ -196,9 +210,7 @@ function page(m) {
   const srcRows = Object.values(rows).filter(r => r[iv.measure]).sort((x, y) => y[iv.measure] - x[iv.measure]),
     srcTotal = srcRows.reduce((s, r) => s + r[iv.measure], 0);
   // customers who had a job in the period; returning = two or more jobs in all
-  const allJobs = T.filter(x => isJob(x) && c.jobOf(x.id) == x),
-    custOf = customerOf(allJobs),
-    cust = {};
+  const cust = {};
   allJobs.forEach(x => {
     const k = custOf[x.id];
     if (!k) return;
@@ -239,9 +251,9 @@ function page(m) {
       ${curs.length>1?`<label class="idate">${t("currency")} ${sl("icur",curs.map(k=>[k,k]),cu)}</label>`:""}</div>
     <div class="itiles">
       ${tile(t("ins_time"),secs(c.secs),"",c.secs,p.secs)}
-      ${tile(t("ins_earned"),curs.length?money(c.earned[cu],cu):money(0,cu),curs.filter(k=>k!=cu).map(k=>money(c.earned[k],k)).join(" · "),c.earned[cu]||0,p.earned[cu]||0)}
+      ${tile(t("ins_earned"),earnedHtml,"",c.earned[cu]||0,p.earned[cu]||0)}
       ${tile(t("ins_jobs"),c.jobs.size,t("ins_jobs_done").replace("{n}",done),c.jobs.size,p.jobs.size)}
-      ${tile(t("ins_returning"),custs.length?Math.round(back/custs.length*100)+"%":"–",t("ins_returning_of").replace("{n}",back).replace("{total}",custs.length))}
+      ${tile(t("ins_returning"),back,t("ins_returning_of").replace("{n}",back).replace("{total}",custs.length))}
     </div>
     <div class="igrid">
       <section class="ipanel"><h3>${t("ins_time")}</h3>${c.secs?columns(bs,hours,hrs,hrs,t("ins_time")):empty}</section>
@@ -276,6 +288,7 @@ function page(m) {
     ["#ito", "to"]
   ].forEach(([s, k]) => $(s) && ($(s).onchange = e => e.target.value && set(k, e.target.value)));
   $("#icur") && ($("#icur").onchange = e => set("cur", e.target.value));
+  m.querySelectorAll(".imoney").forEach(e => e.classList.toggle("cut", e.scrollWidth > e.clientWidth)); // too wide for the tile: fade the end
   const tipEl = $("#itip"),
     show = e => {
       const c = e.target.closest?.("[data-tip]");

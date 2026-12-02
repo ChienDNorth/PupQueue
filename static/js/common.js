@@ -2014,7 +2014,9 @@ function edit(x = {}) {
       .clientY < r.top || e.clientY > r.bottom);
   };
   let downOut = false;
-  $("#dlg").onpointerdown = e => downOut = out(e);
+  $("#dlg").onpointerdown = e => {
+    downOut = out(e);
+  }; // braces: a handler that returns false cancels the press, and no field could be clicked
   $("#dlg").onclick = e => {
     if (downOut && out(e) && (!st.dirty || confirm(t("confirm_leave_task"))))
       $("#dlg").close();

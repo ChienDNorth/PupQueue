@@ -3143,6 +3143,63 @@ body.cdragging .blk {
   font-variant-numeric: tabular-nums
 }
 
+/* Earned: one line of amounts; pointing at it (or Tab) unfolds every currency over the tiles below */
+.itile b:has(.imoney) {
+  position: relative;
+  height: 1.2em
+}
+
+.imoney {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: baseline;
+  gap: .2rem .9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  outline-offset: 2px;
+  border-radius: .5rem
+}
+
+.imoney.cut {
+  mask-image: linear-gradient(to right, #000 85%, transparent)
+}
+
+.imoney .fold {
+  display: none
+}
+
+.imoney em {
+  font-size: var(--fs-sm);
+  font-style: normal;
+  font-weight: 500;
+  color: var(--muted)
+}
+
+.imoney:hover,
+.imoney:focus {
+  right: auto;
+  min-width: 100%;
+  max-width: min(36rem, 90vw);
+  flex-wrap: wrap;
+  z-index: 5;
+  mask-image: none;
+  margin: -.4rem -.6rem;
+  padding: .4rem .6rem;
+  background: var(--card);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .18)
+}
+
+.imoney:hover .fold,
+.imoney:focus .fold {
+  display: inline
+}
+
+.imoney:hover em,
+.imoney:focus em {
+  display: none
+}
+
 .isub,
 .delta span {
   color: var(--muted);

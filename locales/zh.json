@@ -66,6 +66,7 @@
   "start_in": "候补还是待开始",
   "start_auto": "自动",
   "start_help": "新任务按优先级放进待开始或候补。默认情况下，Critical、High、Medium 优先级的任务直接待开始，Low 和 Lowest 优先级的任务先进候补。在这里选候补或待开始可以手动决定。",
+  "insight_currencies": "统计页显示的币种", "insight_currencies_hint": "统计页的收入默认展开显示勾选的币种，其余折叠，鼠标移上去时显示。都不勾选则全部显示。",
   "ready_priorities": "候补还是待开始",
   "ready_priorities_hint": "勾选的优先级新建后直接待开始，其余进候补。新建任务时仍可手动选择。",
   "confirm_leave_task": "不保存就离开这个任务吗？",
@@ -199,5 +200,5 @@
   "err_google_state": "这次登录不是从这里发起的（或 PupQueue 期间重启过）。请重新点“连接”。", "err_google_denied": "Google 登录已取消。",
   "err_google_failed": "Google 拒绝了请求。", "err_google_offline": "无法连接 Google，几分钟后会自动重试。",
   "err_google_reconnect": "Google 已让 PupQueue 退出登录（访问权限被移除，或应用仍处于 Testing）。请重新点“连接”。",
-  "insights": "统计", "ins_7d": "7 天", "ins_30d": "30 天", "ins_12m": "12 个月", "ins_custom": "自定义", "ins_from": "从", "ins_to": "到", "ins_time": "工作时间", "ins_earned": "收入", "ins_jobs": "稿件", "ins_jobs_done": "完成 {n} 个", "ins_returning": "回头客", "ins_returning_of": "{total} 位客户中 {n} 位", "ins_vs_prev": "比上一段时间", "ins_sources": "稿件来源", "ins_platform": "平台", "ins_share": "占比", "ins_no_source": "未填写", "ins_no_job": "非客户工作", "ins_customers": "客户", "ins_customer": "客户", "ins_jobs_all": "累计稿件", "ins_returning_badge": "回头客", "ins_empty": "这段时间没有记录。", "ins_info": "稿件是有价格或客户信息的{project}、{task}或{todo}；其中各项的时间和付款都算在它上面。计划时间不计入。收入按付款时间统计已付款的项目（付款金额，为空时用价格）。客户名、邮箱或社交账号相同的稿件算同一位客户；累计两个及以上稿件的是回头客。平台取稿件的第一个社交媒体。"
+  "insights": "统计", "ins_7d": "7 天", "ins_30d": "30 天", "ins_12m": "12 个月", "ins_custom": "自定义", "ins_from": "从", "ins_to": "到", "ins_time": "工作时间", "ins_earned": "收入", "ins_jobs": "稿件", "ins_jobs_done": "完成 {n} 个", "ins_returning": "回头客", "ins_returning_of": "{total} 位客户中 {n} 位", "ins_vs_prev": "比上一段时间", "ins_sources": "稿件来源", "ins_platform": "平台", "ins_share": "占比", "ins_no_source": "未填写", "ins_no_job": "非客户工作", "ins_customers": "客户", "ins_customer": "客户", "ins_jobs_all": "累计稿件", "ins_returning_badge": "回头客", "ins_empty": "这段时间没有记录。", "ins_info": "稿件是有价格或客户信息的{project}、{task}或{todo}；其中各项的时间和付款都算在它上面。计划时间不计入。收入按付款时间统计已付款的项目（付款金额，为空时用价格）。客户名、邮箱或社交账号相同的稿件算同一位客户；累计两个及以上稿件的是回头客。平台取客户的第一个社交媒体（来自其最早填写了社交媒体的稿件）。"
 }

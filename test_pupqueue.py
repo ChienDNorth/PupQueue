@@ -321,6 +321,7 @@ def test_start_status_payment_and_completed_time():
     assert pq.upsert({"title": "by hand", "priority": "Critical", "status": "Waitlist"})["status"] == "Waitlist"
     pq.save_settings({**pq.load_settings(), "ready_priorities": ["Lowest", "Critical"]})
     assert pq.load_settings()["ready_priorities"] == ["Critical", "Lowest"]  # kept in priority order
+    assert pq.save_settings({**pq.load_settings(), "insight_currencies": ["JPY", "USD", "JPY"]})["insight_currencies"] == ["JPY", "USD"]
     assert pq.upsert({"title": "m", "priority": "Medium"})["status"] == "Waitlist"
     # paid_ready: off by default; when on, paid tasks skip the waitlist unless Waitlist is chosen by hand or the task is snoozed
     assert pq.upsert({"title": "p0", "priority": "Low", "paid": True})["status"] == "Waitlist"
@@ -353,7 +354,8 @@ def test_start_status_payment_and_completed_time():
     # settings: limits, priorities and icons are validated; an icon of a removed method is dropped
     for bad, code in [({"completed_limit": 0}, "invalid_completed_limit"), ({"completed_limit": "10"}, "invalid_completed_limit"),
                       ({"completed_limit": True}, "invalid_completed_limit"), ({"ready_priorities": ["Urgent"]}, "invalid_priority"),
-                      ({"payment_icons": {"Paypal": "javascript:alert(1)"}}, "invalid_icon"), ({"payment_methods": [1]}, "invalid_list")]:
+                      ({"payment_icons": {"Paypal": "javascript:alert(1)"}}, "invalid_icon"), ({"payment_methods": [1]}, "invalid_list"),
+                      ({"insight_currencies": ["usd"]}, "invalid_currency"), ({"insight_currencies": "USD"}, "invalid_currency")]:
         try: pq.save_settings({**pq.load_settings(), **bad}); assert False, bad
         except ValueError as e: assert str(e) == code, (bad, e)
     icon = "data:image/png;base64,iVBORw0KGgo="
