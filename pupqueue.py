@@ -5,14 +5,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.3.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.4.0", "北原啸ChienDNorth", 2026
 ROOT = Path(__file__).parent
 RECORDS = ROOT / "task_records"
 PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort"]  # snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared"]  # snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
 PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
 DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
@@ -24,11 +24,13 @@ DEFAULT_SETTINGS = {
     "default_priority": "Medium",
     "socials": ["QQ", "Twitter", "Vgen", "Mihuashi"],
     "currency": "",  # "" = follow the language (en -> USD, zh -> CNY, see locales/*.json)
+    "insight_currencies": [],  # currencies Insights shows unfolded under Earned; [] = all of them
     "theme": "auto",  # auto = follow the system, or light / dark
     "default_due_time": "00:00",  # time of day filled in when a due date is picked
     "title_order": list(TITLE_PARTS),  # parts of the displayed title, in order
     "shortcuts": {"save_task": "Shift+Enter", "finish_field": "Enter", "move_up": "Alt+ArrowUp", "move_down": "Alt+ArrowDown", "cross_out": "X", "add_tag": ","},  # written like the page records them
     "completed_limit": 10,  # how many of the latest completed tasks the board shows
+    "completed_auto_clear": 0,  # 0 = never; else keep only this many uncleared completed items, clearing the oldest
     "ready_priorities": ["Critical", "High", "Medium"],  # new tasks with these priorities start in Ready, the rest in Waitlist
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
     "animations": True,  # off = the page shows no animations (the Mark done countdown bar still runs)
@@ -45,8 +47,8 @@ DEFAULT_SETTINGS = {
 }
 TIME_FIELDS = ["id", "item", "start", "end", "plan", "note", "remind", "gcal_id", "gcal_hash"]  # end "" = the stopwatch runs; plan "1" = planned, not worked yet; remind = minutes before, "off" or "" (Google's default)
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
-PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/settings": "settings"}  # address -> static/<name>.html
-ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "settings")}}  # a fixed list: no other file can be asked for
+PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/insights": "insights", "/settings": "settings"}  # address -> static/<name>.html
+ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "insights", "settings")}}  # a fixed list: no other file can be asked for
 FINISHED_DIR = "finished_task_photos"  # inside the photos folder
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
@@ -213,6 +215,9 @@ def clean_settings(s):
     need(isinstance(out["language"], str) and out["language"] in [f.stem for f in (ROOT / "locales").glob("*.json")], "invalid_language")
     need(out["theme"] in ("auto", "light", "dark"), "invalid_theme")
     need(isinstance(out["currency"], str) and re.fullmatch(r"([A-Z]{3})?", out["currency"]), "invalid_currency")
+    v = out["insight_currencies"]
+    need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[A-Z]{3}", x) for x in v), "invalid_currency")
+    out["insight_currencies"] = list(dict.fromkeys(v))
     need(isinstance(out["default_due_time"], str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", out["default_due_time"]), "invalid_time")
     need(out["default_priority"] in PRIORITIES, "invalid_priority")
     for k in ("types", "socials", "payment_methods"):
@@ -231,6 +236,8 @@ def clean_settings(s):
     need(isinstance(v, list) and all(isinstance(x, str) for x in v) and len(set(v)) == len(v) and "title" in v and all(x in TITLE_PARTS for x in v), "invalid_title_order")
     v = out["completed_limit"]
     need(type(v) is int and 1 <= v <= 500, "invalid_completed_limit")
+    v = out["completed_auto_clear"]
+    need(type(v) is int and 0 <= v <= 10000, "invalid_completed_limit")
     v = out["ready_priorities"]
     need(isinstance(v, list) and all(x in PRIORITIES for x in v), "invalid_priority")
     out["ready_priorities"] = [p for p in PRIORITIES if p in v]
@@ -339,6 +346,7 @@ def clean_task(data, old=None):
     t["paid"] = "1" if str(t["paid"]) in ("1", "true", "True") else ""
     t["payment_method"] = t["payment_method"].strip()[:40] if t["paid"] else ""
     t["crossed"] = "1" if str(t["crossed"]) in ("1", "true", "True") else ""
+    t["cleared"] = "1" if str(t["cleared"]) in ("1", "true", "True") else ""
     t["emoji"] = t["emoji"].strip()[:16]  # room for one emoji built from several characters (skin tone, joined emoji)
     if not t["id"]:
         t["id"], t["created"] = uuid.uuid4().hex[:8], datetime.now().isoformat(timespec="minutes")
@@ -368,7 +376,7 @@ def upsert(data):
     elif "status" in data and new["snoozed_from"]:  # moved by hand while snoozed: that ends the snooze
         new["snoozed_until"] = new["snoozed_from"] = ""
     if new["status"] != "Completed":
-        new["completed_at"] = new["crossed"] = ""  # crossed out = finished as dropped; reopening clears it
+        new["completed_at"] = new["crossed"] = new["cleared"] = ""  # crossed out = finished as dropped; reopening clears it
     elif not old or old["status"] != "Completed":
         new["completed_at"] = datetime.now().isoformat(timespec="minutes")
     for rel in set(photo_list(old)) - set(photo_list(new)):  # photos removed from the task
@@ -379,6 +387,19 @@ def upsert(data):
         pull_parents(tasks, new)
     save_tasks(tasks)
     return new
+
+
+def clear_completed(keep=0):
+    """Hide finished items from the board's Completed column (they stay in the csv); keep = how many of the latest to leave."""
+    tasks = load_tasks()
+    done = sorted((t for t in tasks if t["status"] == "Completed" and not t["cleared"]), key=lambda t: t["completed_at"], reverse=True)[keep:]
+    if not done:
+        return 0
+    ensure_writable()
+    for t in done:
+        t["cleared"] = "1"
+    save_tasks(tasks)
+    return len(done)
 
 
 def pull_parents(tasks, child):
@@ -433,6 +454,21 @@ def wake_snoozed():
         organize_photos(t)  # it may be returning to Completed
     if woke:
         save_tasks(tasks)
+
+
+def log_passed_plans():
+    """Planned blocks whose end has passed become time spent, as if logged by hand."""
+    recs, now = load_records(), now_s()
+    done = [r for r in recs if r["plan"] and r["end"] <= now]
+    if not done:
+        return
+    ensure_writable()
+    for r in done:
+        r["plan"] = ""
+    save_records(recs)
+    for item in {r["item"] for r in done}:
+        to_wip(item)
+    GSYNC.set()  # the Google event changes from planned to spent
 
 
 def now_s():
@@ -508,7 +544,7 @@ def save_record(data):
     r["note"] = r["note"].strip()[:500]
     if r["remind"] not in ("", "off") and not (r["remind"].isdigit() and int(r["remind"]) <= 40320):  # Google allows up to 4 weeks
         raise ValueError("invalid_time_record")
-    if not old or old["start"] != r["start"]:  # a planned block whose time passes stays planned until it is moved
+    if not old or old["start"] != r["start"]:  # a planned block whose end passes is logged by log_passed_plans
         r["plan"] = "1" if r["start"] > now_s() else ""
     r["id"] = r["id"] or uuid.uuid4().hex[:8]
     ensure_writable()
@@ -857,6 +893,9 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/state":
             with DATA_LOCK:  # build under the lock, send outside it so a slow browser can't stall saves
                 wake_snoozed()
+                if load_settings()["completed_auto_clear"]:
+                    clear_completed(load_settings()["completed_auto_clear"])
+                log_passed_plans()
                 fin = finished_photos()
                 state = {"tasks": [view(t) for t in load_tasks()], "settings": load_settings(),
                          "records": [record_view(r) for r in load_records()], "google": google_status(),
@@ -948,6 +987,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, google_status())
             elif self.path == "/api/google/sync":
                 self._send(200, google_status())  # do_POST wakes the sync thread
+            elif self.path == "/api/completed/clear":
+                self._send(200, {"cleared": clear_completed()})
             elif self.path == "/api/photos/clear-finished":
                 self._send(200, clear_finished_photos())
             elif self.path == "/api/upload":

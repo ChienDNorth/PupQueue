@@ -201,6 +201,9 @@ function page(m) {
     board: () => card(t("completed_limit"),
         `<input id="set-completed" type="number" min="1" max="500" step="1" value="${s.completed_limit}" aria-label="${t("completed_limit")}">`,
         t("completed_limit_hint")) +
+      card(t("completed_auto_clear"),
+        `<input id="set-autoclear" type="number" min="0" max="10000" step="1" value="${s.completed_auto_clear}" aria-label="${t("completed_auto_clear")}"><p class="note">${t("completed_auto_clear_hint")}</p><button type="button" class="sm danger" id="clrdone">${t("clear_completed")}</button>`
+        ) +
       card(kt("todos_on_board"), tipChk("set-todos", s.todos_on_board, kt(
         "todos_on_board_on"), kt("todos_on_board_hint"))),
     calendar: () => card(t("records_to_wip"), tipChk("set-rwip", s.records_to_wip, t(
@@ -223,6 +226,9 @@ function page(m) {
         "title_format_hint")),
     payments: () => card(t("currency"),
         `<select id="scur" aria-label="${t("currency")}">${opt("",`${t("currency_auto")} (${L.default_currency||"USD"})`,s.currency)}${(CURS.includes(s.currency)||!s.currency?CURS:[...CURS,s.currency]).map(c=>opt(c,c,s.currency)).join("")}</select>`
+        ) +
+      card(t("insight_currencies"),
+        `<div id="set-icur">${[...new Set([...CURS,...T.map(cur),...s.insight_currencies])].map(c=>`<label class="chk"><input type="checkbox" data-icur="${esc(c)}" ${s.insight_currencies.includes(c)?"checked":""}> ${esc(c)}</label>`).join("")}</div><p class="note">${t("insight_currencies_hint")}</p>`
         ) +
       card(t("payment_methods_label"),
         `<div class="tags" id="tg-pay"></div><label>${t("payment_icons")}</label><div id="pay-icons"></div>`,
@@ -362,6 +368,25 @@ function page(m) {
         e.target.value = S.settings.completed_limit;
       }
     };
+    $("#set-autoclear").onchange = e => {
+      const v = +e.target.value;
+      if (Number.isInteger(v) && v >= 0 && v <= 10000) saveSettings({
+        completed_auto_clear: v
+      });
+      else {
+        flash(t("err_invalid_auto_clear"), true);
+        e.target.value = S.settings.completed_auto_clear;
+      }
+    };
+    $("#clrdone").onclick = async () => {
+      if (!await askOk(t("confirm_clear_completed"), t("clear_completed"))) return;
+      try {
+        flash(t("cleared_n").replace("{n}", (await api("POST", "/api/completed/clear")).cleared));
+      } catch (er) {
+        flash(er.message, true);
+      }
+      load();
+    };
   }
   if (stab == "structure") {
     $("#set-agile").onchange = e => saveSettings({
@@ -467,6 +492,10 @@ function page(m) {
     $("#scur").onchange = e => saveSettings({
       currency: e.target.value
     });
+    m.querySelectorAll("[data-icur]").forEach(c => c.onchange = () =>
+      saveSettings({
+        insight_currencies: [...m.querySelectorAll("[data-icur]:checked")].map(i => i.dataset.icur)
+      }));
     const icons = $("#pay-icons"),
       drawIcons = () => {
         const ps = S.settings;

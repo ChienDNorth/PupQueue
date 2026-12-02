@@ -70,7 +70,7 @@ def test_storage_and_api():
     with urllib.request.urlopen(base + "/" + p.removeprefix("task_records/")) as r:
         assert r.read() == b"img" and r.headers["Content-Type"] == "image/png"
     # every page has its own address and loads its own script; files outside the fixed list are not served
-    for page in ("queue", "board", "projects", "calendar", "settings"):
+    for page in ("queue", "board", "projects", "calendar", "insights", "settings"):
         with urllib.request.urlopen(f"{base}/{page}") as r:
             assert f'data-view="{page}"' in r.read().decode() and r.headers["Content-Type"] == "text/html; charset=utf-8"
     with urllib.request.urlopen(base + "/js/board.js") as r:
@@ -321,6 +321,7 @@ def test_start_status_payment_and_completed_time():
     assert pq.upsert({"title": "by hand", "priority": "Critical", "status": "Waitlist"})["status"] == "Waitlist"
     pq.save_settings({**pq.load_settings(), "ready_priorities": ["Lowest", "Critical"]})
     assert pq.load_settings()["ready_priorities"] == ["Critical", "Lowest"]  # kept in priority order
+    assert pq.save_settings({**pq.load_settings(), "insight_currencies": ["JPY", "USD", "JPY"]})["insight_currencies"] == ["JPY", "USD"]
     assert pq.upsert({"title": "m", "priority": "Medium"})["status"] == "Waitlist"
     # paid_ready: off by default; when on, paid tasks skip the waitlist unless Waitlist is chosen by hand or the task is snoozed
     assert pq.upsert({"title": "p0", "priority": "Low", "paid": True})["status"] == "Waitlist"
@@ -353,7 +354,8 @@ def test_start_status_payment_and_completed_time():
     # settings: limits, priorities and icons are validated; an icon of a removed method is dropped
     for bad, code in [({"completed_limit": 0}, "invalid_completed_limit"), ({"completed_limit": "10"}, "invalid_completed_limit"),
                       ({"completed_limit": True}, "invalid_completed_limit"), ({"ready_priorities": ["Urgent"]}, "invalid_priority"),
-                      ({"payment_icons": {"Paypal": "javascript:alert(1)"}}, "invalid_icon"), ({"payment_methods": [1]}, "invalid_list")]:
+                      ({"payment_icons": {"Paypal": "javascript:alert(1)"}}, "invalid_icon"), ({"payment_methods": [1]}, "invalid_list"),
+                      ({"insight_currencies": ["usd"]}, "invalid_currency"), ({"insight_currencies": "USD"}, "invalid_currency")]:
         try: pq.save_settings({**pq.load_settings(), **bad}); assert False, bad
         except ValueError as e: assert str(e) == code, (bad, e)
     icon = "data:image/png;base64,iVBORw0KGgo="
@@ -410,6 +412,19 @@ def test_projects_tasks_todos():
     assert (x["status"], x["crossed"]) == ("Completed", "1")
     x = pq.upsert({"id": x["id"], "status": "Waitlist"})
     assert (x["status"], x["crossed"]) == ("Waitlist", "")
+    # clearing hides finished items from the board but keeps them; auto clear keeps the latest n; reopening un-clears
+    for n in range(3): pq.upsert({"title": f"C{n}", "status": "Completed"})
+    tasks = pq.load_tasks()
+    for t in tasks: t["completed_at"] = f"2999-01-0{int(t['title'][1])+1}T10:00" if re.fullmatch(r"C\d", t["title"]) else t["completed_at"]
+    pq.save_tasks(tasks)
+    keep = lambda: sorted(t["title"] for t in pq.load_tasks() if t["status"] == "Completed" and not t["cleared"])
+    pq.clear_completed(2)
+    assert [x for x in keep() if x.startswith("C")] == ["C1", "C2"]
+    c2 = next(t for t in pq.load_tasks() if t["title"] == "C2")
+    assert pq.upsert({"id": c2["id"], "cleared": True})["cleared"] == "1" and pq.upsert({"id": c2["id"], "status": "WIP"})["cleared"] == ""
+    assert pq.clear_completed() >= 1 and keep() == [] and any(t["title"] == "C0" for t in pq.load_tasks())
+    try: pq.save_settings({**pq.load_settings(), "completed_auto_clear": -1}); assert False
+    except ValueError as e: assert str(e) == "invalid_completed_limit"
     # new items sort after older ones; reorder() sets a hand-made order and checks its input
     a, b = pq.upsert({"title": "A", "kind": "todo"}), pq.upsert({"title": "B", "kind": "todo"})
     assert int(a["sort"]) <= int(b["sort"])
@@ -499,6 +514,16 @@ def test_time_records_stopwatch_and_wip():
     assert plan["plan"] == "1" and plan["start"] == "2999-01-01T10:00:00" and plan["note"] == "sketch" and st(d["id"]) == "Ready"
     plan = pq.save_record({"id": plan["id"], "note": "lines"})  # an edit keeps it planned
     assert plan["plan"] == "1" and plan["end"] == "2999-01-01T11:30:00"
+    # a planned block whose end has passed is logged as time spent; one still running stays planned
+    recs = pq.load_records()
+    passed = {**plan, "id": "passed1", "start": "2026-01-01T09:00:00", "end": "2026-01-01T09:30:00"}
+    ongoing = {**plan, "id": "ongoing1", "start": "2026-01-01T09:00:00"}
+    pq.save_records(recs + [{**dict.fromkeys(pq.TIME_FIELDS, ""), **x} for x in (passed, ongoing)])
+    pq.log_passed_plans()
+    flags = {r["id"]: r["plan"] for r in pq.load_records()}
+    assert (flags["passed1"], flags["ongoing1"], flags[plan["id"]]) == ("", "1", "1") and st(d["id"]) == "WIP"
+    pq.save_records(recs)
+    pq.upsert({"id": d["id"], "status": "Ready"})
     pq.save_settings({**pq.load_settings(), "records_to_wip": False})
     pq.save_record({"id": plan["id"], "start": "2026-01-01T10:00", "end": "2026-01-01T11:00"})  # moved into the past: now time spent
     assert next(r for r in pq.load_records() if r["id"] == plan["id"])["plan"] == "" and st(d["id"]) == "Ready"  # setting off: stays
