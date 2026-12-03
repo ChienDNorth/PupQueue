@@ -1,4 +1,7 @@
 # Changelog
+## v5.9.2
+- The black server window shows a big warning (in English and Chinese) not to close it, since closing it stops PupQueue.
+- Chinese: clearer wording for several labels, hints and messages.
 ## v5.9.1
 - Files that can run programs are never opened from a click: Python scripts (.py, .pyw...), help files (.chm), app installers (.msix, .appx...) and a few more joined the list.
 - Google Calendar: the priority in an event's description is in your language, like the rest of it.
