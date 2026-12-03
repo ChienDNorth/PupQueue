@@ -19,7 +19,7 @@
   "client_name": "客户名称", "client_email": "客户邮箱", "socials": "社交媒体", "add_social": "+ 添加社交账号",
   "notes": "其他信息", "photos": "参考图", "add_photos": "添加或拖入文件",
   "status": "状态", "created": "创建时间", "email_placeholder": "name@example.com",
-  "filters": "筛选", "all": "全部", "only": "仅", "any": "不限", "yes": "已付款", "no": "未付款",
+  "filters": "筛选", "all": "全部", "only": "仅", "any": "不限", "yes": "已付款", "no": "未付款", "partial": "部分付款",
   "show_snoozed": "显示已推迟", "snoozed_until": "推迟至",
   "Waitlist": "候补", "Ready": "待开始", "WIP": "进行中", "Completed": "已完成",
   "language": "语言", "theme": "主题", "theme_auto": "跟随系统", "theme_light": "浅色（蓝白）", "theme_dark": "深色（蓝）", "currency_auto": "跟随语言", "default_due_time": "默认截止时间（选择日期时自动填入）",
