@@ -35,6 +35,8 @@ let S, T, R, L = {},
     type: [],
     est: null,
     estSort: "",
+    tl: [],
+    tlSort: "",
     snoozed: false,
     done: false
   }),
@@ -1020,6 +1022,7 @@ function card(x, board) {
     soc = safe(x.client_socials).map(s => `${esc(s.net)}: ${esc(s.handle)}`)
     .join(", ");
   const facts = [
+    ["timeline", tlShow(x.timeline)],
     ["price", x.price && `${esc(x.price)} ${esc(cur(x))}`],
     ["estimate_short", esc(x.estimate)],
     ["time_spent", esc(spentTxt(x))],
@@ -1028,11 +1031,11 @@ function card(x, board) {
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
     .concat(soc ? [soc] : []).join(" · "),
     ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
-  return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
-  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>${dueBig(x)}
-  <div class="chips">${board?pbadge(x,1):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
-  ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
-  ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
+  return `<div class="card ${snoozed(x)?"snoozed":""} ${x.pinned?"pinned":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
+  <div class="c-head">${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${pinBtn(x)}${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>
+  <div class="chips">${board?pbadge(x,1):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
+  <div class="c-body"><div class="c-main">${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
+  ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}</div>${dueBig(x)}</div>
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
   <div class="c-foot">${doneBtn(x,1)}${logBtn(x)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`;
 }
@@ -1379,10 +1382,10 @@ const PF0 = {
 for (const f of [F, PF])
   for (const k of ["type", "paid"])
     if (!Array.isArray(f[k])) f[k] = []; // a tab opened before these became multi-choice kept one choice as text
-// Projects page order: finished last, then priority (unless the setting says by hand), then due date (if the setting says so; none = last), then the dragged order
+// Projects page order: pinned first, finished last, then priority (unless the setting says by hand), then due date (if the setting says so; none = last), then the dragged order
 const pord = l => {
   const o = S.settings.project_order;
-  return [...l].sort((a, b) => (a.status == "Completed") - (b.status ==
+  return [...l].sort((a, b) => !!b.pinned - !!a.pinned || (a.status == "Completed") - (b.status ==
       "Completed") || (o == "hand" ? 0 : pr(a.priority) - pr(b.priority)) ||
     (o == "due" ? (a.due || "~").localeCompare(b.due || "~") : 0) || bySort(
       a, b));
@@ -1394,7 +1397,7 @@ const levelOf = x => pord(x.kind == "project" ? T.filter(y => y.kind ==
 const besideErr = (x, to) => {
   const o = S.settings.project_order;
   return (x.kind == "project") != (to.kind == "project") || !isLoose(to) && x
-    .kind != to.kind ? "drop_bad_" + x.kind :
+    .kind != to.kind ? "drop_bad_" + x.kind : !x.pinned != !to.pinned ? "drop_bad_pin" :
     o != "hand" && x.priority != to.priority || o == "due" && x.due != to
     .due ? "drop_bad_" + o : "";
 };
@@ -1605,12 +1608,60 @@ const dueBig = x => {
     big = m ? `${left.slice(0, m.index).trim() ? `<i>${left.slice(0, m.index).trim()}</i>` : ""}${m[0]}${left.slice(m.index + m[0].length).trim() ? `<i class="nl">${left.slice(m.index + m[0].length).trim()}</i>` : ""}` : left;
   return `<div class="c-due ${cls}"><b>${big}${warn}</b><small>${t("due_date_label")} ${fmtDT(x.due).split(" · ").map(p => `<span class="nw">${esc(p)}</span>`).join(" · ")}</small></div>`;
 };
+/* ---------- timeline (planned month, or day) and pinning ---------- */
+// "2026-12" = some time that month, "2026-12-15" = that day
+const tlText = v => !v ? "" : new Date(v + (v.length == 7 ? "-01" : "") + "T00:00").toLocaleDateString(loc(), v.length == 7 ? {
+  year: "numeric",
+  month: "short"
+} : {
+  year: "numeric",
+  month: "short",
+  day: "numeric"
+});
+const tlKey = x => x.timeline.slice(0, 7) || "none"; // what the month filter matches
+const CAL =
+  `<svg class="tli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+const tlShow = v => v ? `<span class="tlv">${CAL}${esc(tlText(v))}</span>` : "";
+// month first, the day only if picked; selects, because Firefox has no month input
+const tlField = v => {
+  const [y, m] = (v || "").split("-"),
+    Y = new Date().getFullYear(),
+    ys = [...new Set([...Array(6)].map((_, i) => Y - 1 + i).concat(y ? [+y] : []))].sort();
+  return `<span class="tlf"><input type="hidden" name="timeline" value="${esc(v || "")}"><select data-tl="m" aria-label="${t("tl_month")}"><option value="">${t("none")}</option>${[...Array(12)].map((_, i) => `<option value="${pad(i + 1)}" ${+m == i + 1 ? "selected" : ""}>${new Date(2000, i, 1).toLocaleDateString(loc(), {month: "long"})}</option>`).join("")}</select><select data-tl="y" aria-label="${t("tl_year")}">${ys.map(n => `<option ${n == (+y || Y) ? "selected" : ""}>${n}</option>`).join("")}</select><select data-tl="d" aria-label="${t("tl_day")}"></select></span>`;
+};
+// keeps the hidden "timeline" field in step with the three selects; the day list fits the month
+function bindTl(el) {
+  const [m, y, d] = ["m", "y", "d"].map(k => $(`[data-tl=${k}]`, el)),
+    h = $("[name=timeline]", el);
+  const draw = day => {
+    const n = m.value ? new Date(+y.value, +m.value, 0).getDate() : 0;
+    d.innerHTML = `<option value="">${t("tl_whole_month")}</option>${[...Array(n)].map((_, i) => `<option ${+day == i + 1 ? "selected" : ""}>${pad(i + 1)}</option>`).join("")}`;
+    y.disabled = d.disabled = !m.value;
+    h.value = m.value ? [y.value, m.value, d.value].filter(Boolean).join("-") : "";
+  };
+  draw(h.value.slice(8));
+  el.addEventListener("change", e => e.target.dataset.tl && draw(d.value));
+}
+const PIN =
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg>`;
+// all = always show it (the details panel); elsewhere it only shows on pinned items, where a click unpins
+const pinBtn = (x, all) => all || x.pinned ?
+  `<button type="button" class="ib pin" data-a="pin" data-id="${x.id}" aria-pressed="${!!x.pinned}" title="${t(x.pinned?"unpin":"pin")}" aria-label="${t(x.pinned?"unpin":"pin")}">${PIN}</button>` : "";
+// pinned items go first whatever the order; among them the order still applies
+const pinFirst = cmp => (a, b) => !!b.pinned - !!a.pinned || cmp(a, b);
+console.assert([{p: 2}, {p: 1, pinned: "1"}, {p: 0}, {p: 3, pinned: "1"}].sort(pinFirst((a, b) => a.p - b.p)).map(o => o.p).join() == "1,3,0,2", "pinFirst");
 const byPrio = (a, b) => pr(a.priority) - pr(b.priority) || (a.due || "~")
   .localeCompare(b.due || "~");
 async function act(a, id, btn) {
   const x = T.find(y => y.id == id);
   if (a == "edit") edit(x);
-  else if (a == "del") {
+  else if (a == "pin") {
+    await api("POST", "/api/tasks", {
+      id,
+      pinned: !x.pinned
+    });
+    load();
+  } else if (a == "del") {
     const n = allKids(id).length,
       k = kname(x.kind),
       txt = key => t(key).replace("{x}", k).replace("{n}", n);
@@ -1807,7 +1858,7 @@ function detail() {
     par = T.find(y => y.id == x.parent);
   d.innerHTML =
     `<div class="dd-h"><div><h2 class="ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></h2><div class="chips" style="margin:.2rem 0 0">${chip(esc(kname(x.kind)))}${tip(kt("kind_info_"+x.kind),undefined,0,"structure:set-agile")}${pbadge(x)}${x.type?chip(esc(x.type),"gray"):""}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
-    <div class="acts-r">${watchBtn(x)}${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
+    <div class="acts-r">${pinBtn(x,1)}${watchBtn(x)}${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
   <div class="dsec"><h3>${t("sec_basic")}${tip(t("info_basic"))}</h3><dl class="bi">${basicRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button>${f=="parent"&&par?`<button class="sm" data-pick="${par.id}" title="${esc(par.title)}">↗</button>`:""}</dd>`).join("")}</dl></div>
   ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}</div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}${doneBtn(k)||`<span class="mdone-sp"></span>`}</div>`).join("")}</div>
     ${x.kind=="task"?addTodo(x.id):`<button class="sm" data-addkid="${x.id}">+ ${esc(kname(CK[x.kind]))}</button>`}</div>`:""}
@@ -1872,7 +1923,8 @@ const basicRows = x => {
 // the Time section's own click-to-change fields, edited like Basic information
 const timeRows = x => [
   ["estimate", esc(x.estimate), () => `<input name="estimate" value="${esc(x.estimate)}" autocomplete="off">`],
-  ["due", dueInfo(x), () => dtField("due", x.due, "due")]
+  ["due", dueInfo(x), () => dtField("due", x.due, "due")],
+  ["timeline", tlShow(x.timeline), () => tlField(x.timeline)]
 ];
 let basicSaving = false;
 
@@ -1899,6 +1951,14 @@ function editBasic(f) {
       back();
     }
   }; // Escape: put the old value back first (closing the field counts as a change), then leave it; the panel stays
+  if (f == "timeline") { // three selects: saved once the focus leaves them all, so month, year and day can be picked in turn
+    const h = $("[name=timeline]", dd);
+    bindTl($(".tlf", dd));
+    dd.addEventListener("focusout", e => {
+      if (!dd.contains(e.relatedTarget)) setTimeout(() => dd.isConnected && !basicSaving && (h.value != x.timeline ? saveBasic(f, h.value) : back()));
+    });
+    return $("select", dd).focus();
+  }
   if (f == "paid_time" || f == "due") {
     const dt = $(".dt", dd),
       inp = $("input", dt),
@@ -2195,7 +2255,8 @@ function edit(x = {}) {
     <div class="fld"><span>${t("payment_method")} ${tip(t("info_pay_method"),undefined,0,"payments:tg-pay")}</span><div class="psel"><span id="picon"></span>${sel_("payment_method",withVal(s.payment_methods,x.payment_method),x.payment_method,1)}</div></div></div></section>
   <section class="sec"><h3>${t("sec_time")}</h3><div class="grid">
     <label class="fld ${lite}"><span>${t("estimate")}</span><input name="estimate" value="${esc(x.estimate)}" placeholder="${esc(t("estimate_hint"))}" autocomplete="off"><small class="hint" id="esthint">${t("estimate_hint")}</small><em class="ferr"></em></label>
-    <div class="fld"><span>${t("due")} ${tip(t("info_due"),undefined,1,"newtask:sdt")}</span>${dtField("due",x.due,"due")}</div></div></section>
+    <div class="fld"><span>${t("due")} ${tip(t("info_due"),undefined,1,"newtask:sdt")}</span>${dtField("due",x.due,"due")}</div>
+    <div class="fld"><span>${t("timeline")} ${tip(t("info_timeline"))}</span>${tlField(x.timeline)}</div></div></section>
   <section class="sec ${lite}"><h3>${t("sec_client")}</h3><div class="grid">
     <label class="fld"><span>${t("client_name")}</span><input name="client_name" value="${esc(x.client_name)}"></label>
     <label class="fld"><span>${t("client_email")}</span><input name="client_email" type="email" inputmode="email" placeholder="${t("email_placeholder")}" value="${esc(x.client_email)}"><em class="ferr"></em></label></div>
@@ -2283,6 +2344,7 @@ function edit(x = {}) {
   showP();
   drawSoc();
   f.querySelectorAll(".dt").forEach(bindDt);
+  bindTl($(".tlf", f));
   $("#addsoc").onclick = () => {
     sync();
     st.socials.push({
@@ -2411,6 +2473,7 @@ function edit(x = {}) {
       payment_method: d.paid ? d.payment_method : "",
       estimate: d.estimate,
       due: d.due,
+      timeline: d.timeline,
       client_name: d.client_name,
       client_email: em,
       client_socials: st.socials.filter(r => r.handle),

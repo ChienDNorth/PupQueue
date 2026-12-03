@@ -767,3 +767,18 @@ def test_server_stops_when_pages_close():
     finally:
         pq.TABS.clear(); pq.TABS.update(saved[0]); pq.EMPTY_GRACE_S = saved[1]
         srv.shutdown()
+
+
+def test_timeline_and_pinned():
+    _sandbox()
+    t = pq.upsert({"title": "T", "timeline": " 2026-12 "})
+    assert t["timeline"] == "2026-12" and t["pinned"] == ""
+    t = pq.upsert({"id": t["id"], "timeline": "2027-02-28", "pinned": True})
+    assert (t["timeline"], t["pinned"]) == ("2027-02-28", "1")
+    for bad in ("2026-13", "2027-02-30", "2026-1", "26-12", "2026-12-1", "soon"):
+        try:
+            pq.upsert({"id": t["id"], "timeline": bad}); assert False, bad
+        except ValueError as e:
+            assert str(e) == "invalid_timeline"
+    t = pq.upsert({"id": t["id"], "timeline": "", "pinned": False})
+    assert (t["timeline"], t["pinned"]) == ("", "") and pq.load_tasks()[0]["title"] == "T"

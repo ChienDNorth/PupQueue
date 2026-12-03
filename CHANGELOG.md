@@ -1,4 +1,9 @@
 # Changelog
+## v5.9.0
+- New field: Timeline (排期), the month you plan to work on an item; pick a day too if you know it. Set it in the edit window or in the details (Time section). It shows on cards (Queue and Board) and in its own column on the Projects page.
+- Queue > Advanced filters > Timeline: sort soonest first or latest first (items without a timeline go last), quick picks (This month, Next month, Next 3 months, No timeline), and a month grid with how many items each month has. Tick several months; Shift+click ticks every month in between. The Show button says how many items will be left.
+- Pin to top: the pin button in the details puts an item first on the Queue, the Board and the Projects page, whatever the order or sorting. Pinned items are still sorted among themselves and still follow the filters. Click the pin on the card to unpin.
+- Cards are laid out in blocks: title and chips on top, then the facts (timeline, price, estimate, time spent) in a shaded box with the client and notes under it and the countdown beside them, then files, todos and buttons. On the Board the countdown sits above the facts, and the facts take two to a row.
 ## v5.8.1
 - On the Board, the priority shows just its bars icon; hover it to see the name.
 - Priority names are translated everywhere (cards, menus, filters, Settings, the Projects page), and search finds tasks by the translated name too.

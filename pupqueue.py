@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.8.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.9.0", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -13,7 +13,7 @@ PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos"]  # snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos", "timeline", "pinned"]  # timeline: planned "YYYY-MM" or "YYYY-MM-DD"; snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
 PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
 DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
@@ -401,6 +401,14 @@ def clean_task(data, old=None):
     t["payment_method"] = t["payment_method"].strip()[:40] if t["paid"] else ""
     t["crossed"] = "1" if str(t["crossed"]) in ("1", "true", "True") else ""
     t["cleared"] = "1" if str(t["cleared"]) in ("1", "true", "True") else ""
+    t["pinned"] = "1" if str(t["pinned"]) in ("1", "true", "True") else ""
+    if "timeline" in data:  # only re-validated when changed, like the email
+        v = t["timeline"] = t["timeline"].strip()
+        try:
+            if v and not (re.fullmatch(r"\d{4}-\d\d(-\d\d)?", v) and datetime.strptime(v, "%Y-%m-%d" if len(v) == 10 else "%Y-%m")):
+                raise ValueError
+        except ValueError:
+            raise ValueError("invalid_timeline")
     t["emoji"] = t["emoji"].strip()[:16]  # room for one emoji built from several characters (skin tone, joined emoji)
     if not t["id"]:
         t["id"], t["created"] = uuid.uuid4().hex[:8], datetime.now().isoformat(timespec="minutes")
