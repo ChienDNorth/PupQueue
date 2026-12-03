@@ -35,6 +35,8 @@ let S, T, R, L = {},
     type: [],
     est: null,
     estSort: "",
+    tl: [],
+    tlSort: "",
     snoozed: false,
     done: false
   }),
@@ -165,9 +167,18 @@ const photosOf = (x, k = "photos") => x[k] ? x[k].split(";").filter(Boolean) : [
 const purl = p => "/" + p.replace(/^task_records\//, "").split("/").map(
   encodeURIComponent).join(
 "/"); // CSV address -> URL; names follow the task title: may hold spaces, # or non-ASCII
-// a picture the browser can show, else a tile with the file's extension (pdf, txt, ...)
-const pview = p => /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(p) ? `<img src="${purl(p)}" alt="">` :
-  `<span class="fileth" title="${esc(p.split("/").pop())}">${esc(p.split("/").pop().includes(".")?p.split(".").pop():"file")}</span>`;
+// a picture the browser can show, else a tile with the file's kind (pdf, txt, ...) and name
+const isPic = p => /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(p);
+const pview = p => { const n = p.split("/").pop();
+  return isPic(p) ? `<img src="${purl(p)}" alt="">` :
+    `<span class="fileth" title="${esc(n)}"><b>${esc(n.includes(".")?n.split(".").pop():"file")}</b><small>${esc(n)}</small></span>`; };
+// a file that isn't a picture opens in the computer's own app (Word, Acrobat, ...) instead of downloading
+document.addEventListener("click", e => {
+  const a = e.target.closest?.("[data-open]");
+  if (!a) return;
+  e.preventDefault();
+  api("POST", "/api/photos/open", {path: a.dataset.open}).catch(err => flash(err.message, 1));
+});
 const accept = () => S.settings.upload_formats.map(f => "." + f).join(","); // "" = any file
 const dropUpload = p => api("DELETE", "/api/photos/" + encodeURIComponent(p
   .split("/").pop())).catch(() => {}); // an upload no task references yet
@@ -300,8 +311,10 @@ const pbars = p => {
     i = pr(p);
   return bars(i < 0 ? 0 : n - i, n);
 };
-const pbadge = x =>
-  `<button type="button" class="pb" data-pm="${x.id}" title="${t("priority")}">${pbars(x.priority)}${esc(x.priority)}</button>`;
+// iconOnly (Board): the name moves to the tooltip and screen-reader label
+const pbadge = (x, iconOnly) => iconOnly ?
+  `<button type="button" class="pb" data-pm="${x.id}" title="${t("priority")}: ${esc(t(x.priority))}" aria-label="${t("priority")}: ${esc(t(x.priority))}">${pbars(x.priority)}</button>` :
+  `<button type="button" class="pb" data-pm="${x.id}" title="${t("priority")}">${pbars(x.priority)}${esc(t(x.priority))}</button>`;
 const keyName = c => c.replace("ArrowUp", "↑").replace("ArrowDown",
 "↓"); // "Alt+ArrowUp" shows as "Alt+↑"
 const combo = e => [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey &&
@@ -352,7 +365,8 @@ const payChip = x => {
 const setItems = () => [
   ["calendars", "set-google", "google_calendar"],
   ["display", "sth", "theme"],
-  ["display", "set-anim", "animations"],
+  ["animations", "set-anim", "animations"],
+  ["animations", "set-confetti", "confetti"],
   ["display", "set-kcol", "kind_colors"],
   ["display", "set-emoji", "emoji"],
   ["structure", "set-agile", "agile"],
@@ -431,7 +445,7 @@ return; // clicking the same button again closes it
 function prioMenu(anchor, cur, pick) {
   const P = S.settings.priorities;
   popMenu(anchor, P.map((p, i) =>
-      `<button type="button" role="menuitem" data-p="${i}" class="${p==cur?"cur":""}">${bars(P.length-i,P.length)}<span>${esc(p)}</span></button>`
+      `<button type="button" role="menuitem" data-p="${i}" class="${p==cur?"cur":""}">${bars(P.length-i,P.length)}<span>${esc(t(p))}</span></button>`
       ).join(""),
     e => {
       const b = e.target.closest("[data-p]");
@@ -768,12 +782,20 @@ function chrome() {
     load();
   };
 }
+// the header stays at the top; the stopwatch bar and scrolled-to items keep clear of it
+new ResizeObserver(([e]) => document.documentElement.style.setProperty("--hh", e.target.offsetHeight + "px")).observe($("header"));
 const DONE_MS = 7000,
   pending = {}; // task id -> its Mark done countdown (see cdStart)
 const CHECK = "M140 255L240 375L410 165";
-const doneIcon = on => on ?
-  `<svg viewBox="0 0 550 550" aria-hidden="true"><circle cx="275" cy="275" r="275" fill="#00873a"/><path d="${CHECK}" fill="none" stroke="#fff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></svg>` :
+const doneIcon = on => on ? SEAL_SVG :
   `<svg viewBox="0 0 550 550" aria-hidden="true" style="color:var(--accent)"><circle cx="275" cy="275" r="262" fill="none" stroke="currentColor" stroke-width="26"/><path d="${CHECK}" fill="none" stroke="currentColor" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/><path d="${CHECK}" fill="none" stroke="var(--card)" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// a finished card's big tick: a scalloped green seal, tilted
+const SEAL_SVG = `<svg class="sealsvg" viewBox="0 0 550 550" aria-hidden="true"><polygon points="${[...Array(32)].map((_, i) => {
+    const a = i * Math.PI / 16,
+      r = i % 2 ? 255 : 275;
+    return `${(275 + r * Math.sin(a)).toFixed(1)},${(275 - r * Math.cos(a)).toFixed(1)}`;
+  }).join(" ")}" fill="#00873a" stroke="#00873a" stroke-width="20" stroke-linejoin="round"/><circle cx="275" cy="275" r="205" fill="none" stroke="#fff" stroke-width="14" stroke-dasharray="4 26" stroke-linecap="round"/><path d="${CHECK}" fill="none" stroke="#fff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SEAL = () => `<span class="seal" role="img" aria-label="${t("Completed")}" title="${t("Completed")}">${SEAL_SVG}</span>`;
 const doneBtn = (x, txt) => {
   const p = pending[x.id];
   return x.status == "Completed" ? "" :
@@ -1000,20 +1022,20 @@ function card(x, board) {
     soc = safe(x.client_socials).map(s => `${esc(s.net)}: ${esc(s.handle)}`)
     .join(", ");
   const facts = [
+    ["timeline", tlShow(x.timeline)],
     ["price", x.price && `${esc(x.price)} ${esc(cur(x))}`],
     ["estimate_short", esc(x.estimate)],
     ["time_spent", esc(spentTxt(x))],
-    ["due_short", dueInfo(x), 1], // 1 = a long date: a row of its own
     ["finished_at", x.status == "Completed" && esc(fmtDT(x.completed_at)), 1]
   ].filter(f => f[1]);
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
     .concat(soc ? [soc] : []).join(" · "),
     ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
-  return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
-  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${watchBtn(x)}${doneBtn(x)}</div></div>
-  <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
-  ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
-  ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
+  return `<div class="card ${snoozed(x)?"snoozed":""} ${x.pinned?"pinned":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
+  <div class="c-head">${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${pinBtn(x)}${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>
+  <div class="chips">${board?pbadge(x,1):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
+  <div class="c-body"><div class="c-main">${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
+  ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}</div>${dueBig(x)}</div>
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
   <div class="c-foot">${doneBtn(x,1)}${logBtn(x)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`;
 }
@@ -1090,6 +1112,8 @@ async function setTodo(id, cross) {
     id,
     status: "Waitlist"
   };
+  const at = !body.crossed && body.status == "Completed" && $(`${where} [data-todo="${id}"]`)?.getBoundingClientRect();
+  if (at) confetti(at.left + 12, at.top + at.height / 2); // the small puff, from the todo's tick
   try {
     await api("POST", "/api/tasks", body);
   } catch (er) {
@@ -1358,10 +1382,10 @@ const PF0 = {
 for (const f of [F, PF])
   for (const k of ["type", "paid"])
     if (!Array.isArray(f[k])) f[k] = []; // a tab opened before these became multi-choice kept one choice as text
-// Projects page order: finished last, then priority (unless the setting says by hand), then due date (if the setting says so; none = last), then the dragged order
+// Projects page order: pinned first, finished last, then priority (unless the setting says by hand), then due date (if the setting says so; none = last), then the dragged order
 const pord = l => {
   const o = S.settings.project_order;
-  return [...l].sort((a, b) => (a.status == "Completed") - (b.status ==
+  return [...l].sort((a, b) => !!b.pinned - !!a.pinned || (a.status == "Completed") - (b.status ==
       "Completed") || (o == "hand" ? 0 : pr(a.priority) - pr(b.priority)) ||
     (o == "due" ? (a.due || "~").localeCompare(b.due || "~") : 0) || bySort(
       a, b));
@@ -1373,7 +1397,7 @@ const levelOf = x => pord(x.kind == "project" ? T.filter(y => y.kind ==
 const besideErr = (x, to) => {
   const o = S.settings.project_order;
   return (x.kind == "project") != (to.kind == "project") || !isLoose(to) && x
-    .kind != to.kind ? "drop_bad_" + x.kind :
+    .kind != to.kind ? "drop_bad_" + x.kind : !x.pinned != !to.pinned ? "drop_bad_pin" :
     o != "hand" && x.priority != to.priority || o == "due" && x.due != to
     .due ? "drop_bad_" + o : "";
 };
@@ -1492,10 +1516,10 @@ function multiMenu(anchor, opts, cur, apply, focus) {
 // spare work hours before each item's due date (below 0 = it won't be done in time); items without a due date (their own or a parent's) aren't checked.
 // Work goes in order of due date, then priority, children before parents. A parent's estimate covers its children: the larger of the two counts
 // (its own estimate minus the time logged on it and everything inside, or what's left of its open children), never both
-function workPlan() {
+function workPlan(now = new Date()) {
   const s = S.settings,
     out = {},
-    now = new Date(),
+    worked = new Map(), // item id -> seconds worked, so each item doesn't go through every record again
     day0 = new Date(now).setHours(0, 0, 0, 0),
     mon = new Date(day0).setDate(new Date(day0).getDate() - (new Date(day0).getDay() + 6) % 7);
   if (!s.plan_check) return out;
@@ -1507,6 +1531,7 @@ function workPlan() {
         b = Math.min(r.end ? +new Date(r.end) : +now, +now);
       week += Math.max(0, b - Math.max(a, mon)) / 36e5;
       today += Math.max(0, b - Math.max(a, day0)) / 36e5;
+      worked.set(r.item, (worked.get(r.item) || 0) + secsOf(r));
     }
   const cap = due => { // work hours from now until due
     let h = 0,
@@ -1531,7 +1556,7 @@ function workPlan() {
   const open = x => x.status != "Completed" && !x.crossed,
     memo = new Map(),
     kidsLeft = x => kidsOf(x.id).filter(open).reduce((a, c) => a + left(c), 0),
-    left = x => memo.get(x.id) ?? memo.set(x.id, Math.max(Math.max(0, (+x.estimate_min || 0) / 60 - spent([x.id, ...allKids(x.id).map(y => y.id)]) / 3600), kidsLeft(x))).get(x.id); // hours still to do in x and everything inside it
+    left = x => memo.get(x.id) ?? memo.set(x.id, Math.max(Math.max(0, (+x.estimate_min || 0) / 60 - [x, ...allKids(x.id)].reduce((a, y) => a + (worked.get(y.id) || 0), 0) / 3600), kidsLeft(x))).get(x.id); // hours still to do in x and everything inside it
   let need = 0;
   T.filter(open).map(x => ({
       x,
@@ -1542,33 +1567,112 @@ function workPlan() {
     .forEach(o => out[o.x.id] = cap(new Date(o.due)) - (need += o.left));
   return out;
 }
+{ // self-check on made-up data: Monday 09:00, 2h already worked on A; project P (10h) holds A (4h, High) and B (4h), all due Wednesday 00:00
+  const keep = [S, T, R],
+    it = (id, parent, estimate_min, priority, due = "") => ({id, parent, estimate_min, priority, due, status: "Ready", crossed: ""});
+  S = {settings: {plan_check: true, work_days: [1, 2, 3, 4, 5], day_hours: 8, week_hours: 40, priorities: ["Critical", "High", "Medium", "Low", "Lowest"]}};
+  T = [it("P", "", 600, "Medium", "2026-12-02T00:00"), it("A", "P", 240, "High"), it("B", "P", 240, "Medium")];
+  R = [{item: "A", start: "2026-11-30T01:00", end: "2026-11-30T03:00", plan: ""}];
+  const o = workPlan(new Date(2026, 10, 30, 9)); // 6h free today, 8h Tuesday = 14h; A needs 2h, B 4h, P's own part 2h (8h left of 10h, the tasks hold 6h)
+  [S, T, R] = keep;
+  console.assert(o.A == 12 && o.B == 8 && o.P == 6, "workPlan", o);
+}
 let planC = null; // worked out once per redraw
 // the due date with the days left; red once passed, yellow when close (Settings > Due dates) or when the work hours don't leave enough time
 const dueInfo = (x, short) => {
   if (!x.due) return "";
-  const s = S.settings,
-    d = new Date(x.due),
-    now = new Date(),
+  const d = new Date(x.due),
     date = esc(short ? d.toLocaleDateString(loc(), {
       month: "short",
       day: "numeric"
     }) : fmtDT(x.due));
   if (x.status == "Completed") return short ? `<span title="${esc(fmtDT(x.due))}">${date}</span>` : date;
-  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5),
+  const {cls, left, warn} = dueState(x);
+  return `<span class="due ${cls}" title="${esc(fmtDT(x.due))}">${date} <small>${left}</small>${warn}</span>`;
+};
+// days left, its colour class and the ⚠ with why, for an open item with a due date
+const dueState = x => {
+  const s = S.settings,
+    d = new Date(x.due),
+    now = new Date(),
+    days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5),
     past = d < now,
     spare = (planC ??= workPlan())[x.id],
     risk = !past && spare !== undefined && (spare < 0 || s.plan_warn == "risk" && spare < s.risk_hours),
     why = risk && (spare < 0 ? t("plan_late") : t("plan_risk").replace("{h}", Math.round(spare * 10) / 10 + "h")),
     left = past ? (days < 0 ? t(days == -1 ? "due_over_1" : "due_over_n").replace("{n}", -days) : t("due_passed")) :
     days == 0 ? t("due_today") : t(days == 1 ? "due_left_1" : "due_left_n").replace("{n}", days);
-  return `<span class="due ${past?"late":risk||s.due_warn_days&&days<=s.due_warn_days?"soon":""}" title="${esc(fmtDT(x.due))}">${date} <small>${left}</small>${why?` <span role="img" title="${esc(why)}" aria-label="${esc(why)}">⚠</span>`:""}</span>`;
+  return {
+    cls: past ? "late" : risk || s.due_warn_days && days <= s.due_warn_days ? "soon" : "",
+    left,
+    warn: why ? ` <span role="img" title="${esc(why)}" aria-label="${esc(why)}">⚠</span>` : ""
+  };
 };
+const DUE_NUM = /\d+(\s+\S+|\S*)/; // the number and its unit in "5 days overdue", "还剩15天"
+console.assert(["5 days overdue", "还剩15天", "1 day left"].map(v => DUE_NUM.exec(v)[0]).join() == "5 days,15天,1 day", "DUE_NUM");
+// the card's right side: the days left in big with the due date under it; "Finished!" once done
+const dueBig = x => {
+  if (x.status == "Completed") return `<div class="c-due fin"><b>${t("finished_big")}</b></div>`;
+  if (!x.due) return "";
+  const {cls, left, warn} = dueState(x),
+    m = DUE_NUM.exec(left),
+    big = m ? `${left.slice(0, m.index).trim() ? `<i>${left.slice(0, m.index).trim()}</i>` : ""}${m[0]}${left.slice(m.index + m[0].length).trim() ? `<i class="nl">${left.slice(m.index + m[0].length).trim()}</i>` : ""}` : left;
+  return `<div class="c-due ${cls}"><b>${big}${warn}</b><small>${t("due_date_label")} ${fmtDT(x.due).split(" · ").map(p => `<span class="nw">${esc(p)}</span>`).join(" · ")}</small></div>`;
+};
+/* ---------- timeline (planned month, or day) and pinning ---------- */
+// "2026-12" = some time that month, "2026-12-15" = that day
+const tlText = v => !v ? "" : new Date(v + (v.length == 7 ? "-01" : "") + "T00:00").toLocaleDateString(loc(), v.length == 7 ? {
+  year: "numeric",
+  month: "short"
+} : {
+  year: "numeric",
+  month: "short",
+  day: "numeric"
+});
+const tlKey = x => x.timeline.slice(0, 7) || "none"; // what the month filter matches
+const CAL =
+  `<svg class="tli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+const tlShow = v => v ? `<span class="tlv">${CAL}${esc(tlText(v))}</span>` : "";
+// month first, the day only if picked; selects, because Firefox has no month input
+const tlField = v => {
+  const [y, m] = (v || "").split("-"),
+    Y = new Date().getFullYear(),
+    ys = [...new Set([...Array(6)].map((_, i) => Y - 1 + i).concat(y ? [+y] : []))].sort();
+  return `<span class="tlf"><input type="hidden" name="timeline" value="${esc(v || "")}"><select data-tl="m" aria-label="${t("tl_month")}"><option value="">${t("none")}</option>${[...Array(12)].map((_, i) => `<option value="${pad(i + 1)}" ${+m == i + 1 ? "selected" : ""}>${new Date(2000, i, 1).toLocaleDateString(loc(), {month: "long"})}</option>`).join("")}</select><select data-tl="y" aria-label="${t("tl_year")}">${ys.map(n => `<option ${n == (+y || Y) ? "selected" : ""}>${n}</option>`).join("")}</select><select data-tl="d" aria-label="${t("tl_day")}"></select></span>`;
+};
+// keeps the hidden "timeline" field in step with the three selects; the day list fits the month
+function bindTl(el) {
+  const [m, y, d] = ["m", "y", "d"].map(k => $(`[data-tl=${k}]`, el)),
+    h = $("[name=timeline]", el);
+  const draw = day => {
+    const n = m.value ? new Date(+y.value, +m.value, 0).getDate() : 0;
+    d.innerHTML = `<option value="">${t("tl_whole_month")}</option>${[...Array(n)].map((_, i) => `<option ${+day == i + 1 ? "selected" : ""}>${pad(i + 1)}</option>`).join("")}`;
+    y.disabled = d.disabled = !m.value;
+    h.value = m.value ? [y.value, m.value, d.value].filter(Boolean).join("-") : "";
+  };
+  draw(h.value.slice(8));
+  el.addEventListener("change", e => e.target.dataset.tl && draw(d.value));
+}
+const PIN =
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg>`;
+// all = always show it (the details panel); elsewhere it only shows on pinned items, where a click unpins
+const pinBtn = (x, all) => all || x.pinned ?
+  `<button type="button" class="ib pin" data-a="pin" data-id="${x.id}" aria-pressed="${!!x.pinned}" title="${t(x.pinned?"unpin":"pin")}" aria-label="${t(x.pinned?"unpin":"pin")}">${PIN}</button>` : "";
+// pinned items go first whatever the order; among them the order still applies
+const pinFirst = cmp => (a, b) => !!b.pinned - !!a.pinned || cmp(a, b);
+console.assert([{p: 2}, {p: 1, pinned: "1"}, {p: 0}, {p: 3, pinned: "1"}].sort(pinFirst((a, b) => a.p - b.p)).map(o => o.p).join() == "1,3,0,2", "pinFirst");
 const byPrio = (a, b) => pr(a.priority) - pr(b.priority) || (a.due || "~")
   .localeCompare(b.due || "~");
 async function act(a, id, btn) {
   const x = T.find(y => y.id == id);
   if (a == "edit") edit(x);
-  else if (a == "del") {
+  else if (a == "pin") {
+    await api("POST", "/api/tasks", {
+      id,
+      pinned: !x.pinned
+    });
+    load();
+  } else if (a == "del") {
     const n = allKids(id).length,
       k = kname(x.kind),
       txt = key => t(key).replace("{x}", k).replace("{n}", n);
@@ -1644,20 +1748,78 @@ async function act(a, id, btn) {
     if (pending[id]) {
       clearTimeout(pending[id].timer);
       delete pending[id];
-    } else pending[id] = cdStart(id, async () => {
-      delete pending[id];
-      try {
-        await api("POST", "/api/tasks", {
-          id,
-          status: "Completed"
-        });
-      } catch (er) {
-        flash(er.message, true);
-      }
-      load();
-    });
+    } else {
+      if (T.find(y => y.id == id)?.kind == "todo") confetti(innerWidth / 2, innerHeight / 2);
+      else confetti();
+      pending[id] = cdStart(id, async () => {
+        delete pending[id];
+        try {
+          await api("POST", "/api/tasks", {
+            id,
+            status: "Completed"
+          });
+        } catch (er) {
+          flash(er.message, true);
+        }
+        load();
+      });
+    }
     render();
   }
+}
+// paper bits over the whole page: two poppers from the bottom corners, or one small puff at (x, y) for a todo
+function confetti(x, y) {
+  if (!S.settings.confetti) return; // its own switch, not the system's reduced motion: it was asked for even with Windows animation effects off
+  const c = document.createElement("canvas"),
+    g = c.getContext("2d"),
+    W = c.width = innerWidth,
+    H = c.height = innerHeight,
+    small = x !== undefined,
+    z = {small: .5, medium: 1, big: 1.8}[S.settings.confetti_size] || 1, // the size setting: more bits, larger, flying higher
+    COL = ["#ff5c8a", "#ffc93c", "#2bb3f3", "#22a06b", "#8a5cf6", "#ff8a3d"],
+    bits = [...Array(Math.round((small ? 36 : 180) * z))].map((_, i) => {
+      const side = i % 2 ? 1 : -1, // poppers: odd bits from the left corner, even from the right
+        a = small ? Math.random() * Math.PI * 2 : .2 + Math.random() * .5, // popper: angle from straight up, towards the middle
+        v = (small ? 2 + Math.random() * 4 : (.025 + Math.random() * .02) * H) * Math.sqrt(z);
+      return {
+        x: small ? x : side > 0 ? 0 : W,
+        y: small ? y : H,
+        vx: small ? Math.cos(a) * v : side * Math.sin(a) * v,
+        vy: small ? Math.sin(a) * v - 2 : -Math.cos(a) * v,
+        r: Math.random() * 6,
+        vr: Math.random() * .3 - .15,
+        w: (small ? 5 : 8) * Math.sqrt(z),
+        h: (small ? 3 : 5) * Math.sqrt(z),
+        c: COL[i % COL.length]
+      };
+    });
+  c.className = "confetti";
+  c.setAttribute("aria-hidden", "true");
+  document.body.append(c);
+  const t0 = performance.now(),
+    life = small ? 1200 : 3000;
+  (function draw(now) {
+    const k = (now - t0) / life;
+    if (k >= 1) return c.remove();
+    g.clearRect(0, 0, W, H);
+    g.globalAlpha = Math.min(1, (1 - k) * 3); // fades over the last third
+    for (const b of bits) {
+      b.vy += small ? .12 : .3;
+      b.vx *= .985;
+      b.vy *= .985;
+      b.x += b.vx;
+      b.y += b.vy;
+      b.r += b.vr;
+      g.save();
+      g.translate(b.x, b.y);
+      g.rotate(b.r);
+      g.scale(1, Math.cos(b.r * 2)); // flips like paper
+      g.fillStyle = b.c;
+      g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+      g.restore();
+    }
+    requestAnimationFrame(draw);
+  })(t0);
 }
 
 function askChildren(msg) {
@@ -1707,14 +1869,14 @@ function detail() {
     par = T.find(y => y.id == x.parent);
   d.innerHTML =
     `<div class="dd-h"><div><h2 class="ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></h2><div class="chips" style="margin:.2rem 0 0">${chip(esc(kname(x.kind)))}${tip(kt("kind_info_"+x.kind),undefined,0,"structure:set-agile")}${pbadge(x)}${x.type?chip(esc(x.type),"gray"):""}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
-    <div class="acts-r">${watchBtn(x)}${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
+    <div class="acts-r">${pinBtn(x,1)}${watchBtn(x)}${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
   <div class="dsec"><h3>${t("sec_basic")}${tip(t("info_basic"))}</h3><dl class="bi">${basicRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button>${f=="parent"&&par?`<button class="sm" data-pick="${par.id}" title="${esc(par.title)}">↗</button>`:""}</dd>`).join("")}</dl></div>
   ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}</div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}${doneBtn(k)||`<span class="mdone-sp"></span>`}</div>`).join("")}</div>
     ${x.kind=="task"?addTodo(x.id):`<button class="sm" data-addkid="${x.id}">+ ${esc(kname(CK[x.kind]))}</button>`}</div>`:""}
   <div class="dsec"><h3>${t("sec_time")}</h3><dl class="bi">${timeRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button></dd>`).join("")}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}<dt>${t("time_spent")}</dt><dd class="ir"><span>${esc(spentTxt(x,1))}</span>${logBtn(x)}</dd>${sessions(x)}</dl></div>
   <div class="dsec"><h3>${t("sec_client")}</h3><dl>${row("client_name",esc(x.client_name))}${row("client_email",x.client_email&&`<a href="mailto:${esc(x.client_email)}">${esc(x.client_email)}</a>`)}
     ${row("socials",soc)}${row("notes",x.notes&&`<div class="pre">${esc(x.notes)}</div>`)}</dl></div>
-  ${["photos","wip_photos"].map(k=>photosOf(x,k).length||k=="wip_photos"?`<div class="dsec"><h3>${t(k)}${k=="wip_photos"?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k=="wip_photos"?'id="wipz"':""}>${photosOf(x,k).map(p=>`<a href="${purl(p)}" target="_blank">${pview(p)}</a>`).join("")}${k=="wip_photos"?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`:"").join("")}
+  ${["photos","wip_photos"].map(k=>photosOf(x,k).length||k=="wip_photos"?`<div class="dsec"><h3>${t(k)}${k=="wip_photos"?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k=="wip_photos"?'id="wipz"':""}>${photosOf(x,k).map(p=>`<a href="${purl(p)}" target="_blank" ${isPic(p)?"":`data-open="${esc(p)}"`}>${pview(p)}</a>`).join("")}${k=="wip_photos"?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`:"").join("")}
   <div class="dsec"><dl>${row("created",esc(fmtDT(x.created)))}${x.status=="Completed"?row("finished_at",esc(fmtDT(x.completed_at))):""}</dl>
   <div class="acts">${doneBtn(x,1)}<button class="sm primary" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div></div>`;
   dropZone($("#wipz", d), async fs => { // WIP images save at once: they are added while working, not when creating
@@ -1772,7 +1934,8 @@ const basicRows = x => {
 // the Time section's own click-to-change fields, edited like Basic information
 const timeRows = x => [
   ["estimate", esc(x.estimate), () => `<input name="estimate" value="${esc(x.estimate)}" autocomplete="off">`],
-  ["due", dueInfo(x), () => dtField("due", x.due, "due")]
+  ["due", dueInfo(x), () => dtField("due", x.due, "due")],
+  ["timeline", tlShow(x.timeline), () => tlField(x.timeline)]
 ];
 let basicSaving = false;
 
@@ -1799,6 +1962,14 @@ function editBasic(f) {
       back();
     }
   }; // Escape: put the old value back first (closing the field counts as a change), then leave it; the panel stays
+  if (f == "timeline") { // three selects: saved once the focus leaves them all, so month, year and day can be picked in turn
+    const h = $("[name=timeline]", dd);
+    bindTl($(".tlf", dd));
+    dd.addEventListener("focusout", e => {
+      if (!dd.contains(e.relatedTarget)) setTimeout(() => dd.isConnected && !basicSaving && (h.value != x.timeline ? saveBasic(f, h.value) : back()));
+    });
+    return $("select", dd).focus();
+  }
   if (f == "paid_time" || f == "due") {
     const dt = $(".dt", dd),
       inp = $("input", dt),
@@ -1914,7 +2085,7 @@ function openBlk(r) {
     <label class="fld" id="brem" style="margin-top:.7rem"><span>${t("blk_remind")}</span><select name="remind">${REMIND.map(m=>`<option value="${m}" ${m==rem0?"selected":""}>${m=="off"?t("remind_off"):m?t("remind_before").replace("{t}",fmtDur(m)):t("remind_start")}</option>`).join("")}</select></label>
     <label class="fld" style="margin-top:.7rem"><span>${t("notes")}</span><input name="note" maxlength="500" value="${esc(r.note)}" autocomplete="off"></label>
   </section></div>
-  <div class="dfoot">${r.id?`<button type="button" class="danger" id="bdel" style="margin-right:auto">${t("delete")}</button>`:""}<button type="button" id="bcx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
+  <div class="dfoot">${r.id?`<button type="button" class="danger" id="bdel" style="margin-right:auto">${t("delete")}</button>`:`<button type="button" class="wgo" id="bwatch" style="margin-right:auto">${PLAY}${t("watch_start")}</button>`}<button type="button" id="bcx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
   f.querySelectorAll(".dt").forEach(bindDt);
   const E = n => f.elements[n],
     setErr = (n, m) => {
@@ -1994,6 +2165,22 @@ function openBlk(r) {
     if (o.length) {
       e.preventDefault();
       o.forEach(p => p.classList.add("hide"));
+    }
+  };
+  if (!r.id) $("#bwatch").onclick = async () => { // instead of typing the times: time it from now
+    const what = E("what").value.trim(),
+      ok = fresh ? !!what : ids.has(what);
+    setErr("what", ok ? "" : t(fresh ? "err_title_required" : "err_invalid_item"));
+    if (!ok) return;
+    try {
+      const id = fresh ? (await api("POST", "/api/tasks", {
+        kind: "task",
+        title: what
+      })).id : ids.get(what);
+      d.close();
+      if (running()?.item != id) globalThis.act("watch", id); // the page's act(): the title list's index here is also called act
+    } catch (er) {
+      flash(er.message, true);
     }
   };
   if (r.id) $("#bdel").onclick = async () => {
@@ -2079,7 +2266,8 @@ function edit(x = {}) {
     <div class="fld"><span>${t("payment_method")} ${tip(t("info_pay_method"),undefined,0,"payments:tg-pay")}</span><div class="psel"><span id="picon"></span>${sel_("payment_method",withVal(s.payment_methods,x.payment_method),x.payment_method,1)}</div></div></div></section>
   <section class="sec"><h3>${t("sec_time")}</h3><div class="grid">
     <label class="fld ${lite}"><span>${t("estimate")}</span><input name="estimate" value="${esc(x.estimate)}" placeholder="${esc(t("estimate_hint"))}" autocomplete="off"><small class="hint" id="esthint">${t("estimate_hint")}</small><em class="ferr"></em></label>
-    <div class="fld"><span>${t("due")} ${tip(t("info_due"),undefined,1,"newtask:sdt")}</span>${dtField("due",x.due,"due")}</div></div></section>
+    <div class="fld"><span>${t("due")} ${tip(t("info_due"),undefined,1,"newtask:sdt")}</span>${dtField("due",x.due,"due")}</div>
+    <div class="fld"><span>${t("timeline")} ${tip(t("info_timeline"))}</span>${tlField(x.timeline)}</div></div></section>
   <section class="sec ${lite}"><h3>${t("sec_client")}</h3><div class="grid">
     <label class="fld"><span>${t("client_name")}</span><input name="client_name" value="${esc(x.client_name)}"></label>
     <label class="fld"><span>${t("client_email")}</span><input name="client_email" type="email" inputmode="email" placeholder="${t("email_placeholder")}" value="${esc(x.client_email)}"><em class="ferr"></em></label></div>
@@ -2131,8 +2319,8 @@ function edit(x = {}) {
       `${t("start_auto")} (${t(s.ready_priorities.includes(E("priority").value)||s.paid_ready&&E("paid").checked?"Ready":"Waitlist")})`;
   };
   const showP = () => {
-    $("#pickp").innerHTML = pbars(E("priority").value) + esc(E("priority")
-      .value) + ' <small>▾</small>';
+    $("#pickp").innerHTML = pbars(E("priority").value) + esc(t(E("priority")
+      .value)) + ' <small>▾</small>';
     showAuto();
   };
   const showPay = () => $("#picon").innerHTML = payIcon(E("payment_method")
@@ -2167,6 +2355,7 @@ function edit(x = {}) {
   showP();
   drawSoc();
   f.querySelectorAll(".dt").forEach(bindDt);
+  bindTl($(".tlf", f));
   $("#addsoc").onclick = () => {
     sync();
     st.socials.push({
@@ -2295,6 +2484,7 @@ function edit(x = {}) {
       payment_method: d.paid ? d.payment_method : "",
       estimate: d.estimate,
       due: d.due,
+      timeline: d.timeline,
       client_name: d.client_name,
       client_email: em,
       client_socials: st.socials.filter(r => r.handle),
@@ -2334,7 +2524,7 @@ console.assert(fuzzy("pay meth", "Payment methods") && fuzzy("PYMT",
     "Theme"), "fuzzy");
 // each query word loosely matches one word of the task, so letters spread across long notes don't count as a hit
 const findTask = (q, x) => {
-  const h = [fullTitle(x), x.title, x.type, x.priority, t(x.status), x
+  const h = [fullTitle(x), x.title, x.type, x.priority, t(x.priority), t(x.status), x
     .client_name, x.client_email, x.payment_method, x.notes, ...safe(x
       .client_socials).map(r => r.net + " " + r.handle)
   ].join(" ").toLowerCase().split(/\s+/);

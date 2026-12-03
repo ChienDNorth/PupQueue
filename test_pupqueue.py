@@ -73,6 +73,20 @@ def test_storage_and_api():
     pdf = call("POST", "/api/upload", b"%PDF", {"X-Filename": "ref.pdf"})["path"]
     with urllib.request.urlopen(base + "/" + pdf.removeprefix("task_records/")) as r:
         assert r.headers["Content-Type"] == "application/pdf"
+    # a file opens in the computer's own app; never a program, nor anything outside the photos folder
+    opened, real_open = [], pq.open_file
+    pq.open_file = opened.append
+    try:
+        assert call("POST", "/api/photos/open", {"path": pdf}) == {"ok": True} and opened == [(pq.RECORDS.parent / pdf).resolve()]
+        bat = call("POST", "/api/upload", b"x", {"X-Filename": "a.BAT"})["path"]
+        assert call("POST", "/api/photos/open", {"path": bat})["error"] == "runnable_file"
+        pyw = call("POST", "/api/upload", b"x", {"X-Filename": "ref.pyw"})["path"]  # runs silently wherever Python is installed
+        assert call("POST", "/api/photos/open", {"path": pyw})["error"] == "runnable_file"
+        assert call("POST", "/api/photos/open", {"path": "task_records/active.csv"})["error"] == "not_found"
+        assert call("POST", "/api/photos/open", {"path": "task_records/photos/../../pupqueue.py"})["error"] == "not_found"
+        assert call("POST", "/api/photos/open", [pdf])["status"] == 400 and len(opened) == 1
+    finally:
+        pq.open_file = real_open
     # a list of formats in Settings limits uploads to those (written any way: ".PDF" counts as "pdf")
     assert call("POST", "/api/settings", {"upload_formats": [".PNG", " pdf", "png"]})["upload_formats"] == ["png", "pdf"]
     assert call("POST", "/api/upload", b"x", {"X-Filename": "a.txt"})["error"] == "unsupported_format"
@@ -374,6 +388,12 @@ def test_start_status_payment_and_completed_time():
     assert pq.load_settings()["animations"] is True  # on by default
     try: pq.save_settings({**pq.load_settings(), "animations": "off"}); assert False
     except ValueError as e: assert str(e) == "invalid_animations"
+    assert pq.load_settings()["confetti"] is True
+    try: pq.save_settings({**pq.load_settings(), "confetti": 1}); assert False
+    except ValueError as e: assert str(e) == "invalid_bool"
+    assert pq.load_settings()["confetti_size"] == "medium"
+    try: pq.save_settings({**pq.load_settings(), "confetti_size": "huge"}); assert False
+    except ValueError as e: assert str(e) == "invalid_confetti_size"
     # payment method is kept only while paid
     t = pq.upsert({"title": "pay", "paid": True, "payment_method": " Paypal "})
     assert t["payment_method"] == "Paypal"
@@ -573,14 +593,14 @@ def test_time_records_stopwatch_and_wip():
 
 def test_google_calendar_jobs_and_config():
     _sandbox()
-    words = {"gcal_spent": "Spent", "gcal_planned": "Planned", "kind_task": "Task", "notes": "Notes"}  # a missing word shows its key
+    words = {"gcal_spent": "Spent", "gcal_planned": "Planned", "kind_task": "Task", "notes": "Notes", "High": "Hoch"}  # a missing word shows its key
     p = pq.upsert({"title": "Proj", "kind": "project"})
     t = pq.upsert({"title": "Paint", "kind": "task", "parent": p["id"], "emoji": "🎨", "priority": "High", "due": "2026-03-05T18:00", "notes": "big one"})
     r = pq.save_record({"item": t["id"], "start": "2026-03-01T10:00", "end": "2026-03-01T11:00", "note": "base"})
     pq.timer(t["id"])  # running: not sent until it stops
     (rid, cal, ev, body, h), = pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")
     assert (rid, cal, ev) == (r["id"], "primary", "") and body["summary"] == "🎨 Paint"
-    assert body["description"] == "Spent\nProj\nbase\n\nTask · WIP · priority: High · due_short: 2026-03-05 18:00\nNotes: big one", body["description"]  # the item's basics follow
+    assert body["description"] == "Spent\nProj\nbase\n\nTask · WIP · priority: Hoch · due_short: 2026-03-05 18:00\nNotes: big one", body["description"]  # the item's basics follow
     assert body["start"]["dateTime"].startswith("2026-03-01T10:00:00") and body["start"]["dateTime"][19] in "+-"  # local offset added
     recs = pq.load_records()
     for x in recs:
@@ -647,8 +667,12 @@ def test_google_link_with_a_fake_google():
                               {"summary": "Paint", "start": {"dateTime": "x"}, "end": {"dateTime": "x"}, "extendedProperties": {"private": {"pupqueue": "r1"}}},
                               {"status": "cancelled", "start": {}, "end": {}}]}
         if method == "POST":
-            events[f"ev{len(calls)}"] = body
-            return {"id": f"ev{len(calls)}"}
+            if body["id"] in events:
+                raise urllib.error.HTTPError(url, 409, "duplicate", {}, io.BytesIO(b""))
+            events[body["id"]] = body
+            if fail.pop("reply", None):  # Google made the event, but its answer never arrived
+                raise urllib.error.URLError("timed out")
+            return {"id": body["id"]}
         eid = url.rsplit("/", 1)[1]
         if method == "PATCH":
             events[eid] = body
@@ -686,6 +710,13 @@ def test_google_link_with_a_fake_google():
         g = pq.gload(); g["expires"] = 0; pq.gsave(g)
         pq.google_sync()
         assert list(events) == [eid] and "\nlines\n\n" in events[eid]["description"] and calls[-1][0] == "PATCH" and calls[-1][2] == "A2"
+        # an answer lost on the way: the next sync updates the event it made instead of making a second one
+        fail["reply"] = 1
+        r2 = pq.save_record({"item": t["id"], "start": "2026-03-01T12:00", "end": "2026-03-01T13:00"})
+        pq.google_sync()
+        assert pq.google_status()["error"] == "google_offline" and len(events) == 2
+        pq.google_sync()
+        assert len(events) == 2 and calls[-1][0] == "PATCH" and [r["gcal_id"] for r in pq.load_records()] == [eid, "pq" + r2["id"]]
         # deleting the record deletes the event
         pq.drop_records(lambda x: True)
         pq.google_sync()
@@ -749,3 +780,18 @@ def test_server_stops_when_pages_close():
     finally:
         pq.TABS.clear(); pq.TABS.update(saved[0]); pq.EMPTY_GRACE_S = saved[1]
         srv.shutdown()
+
+
+def test_timeline_and_pinned():
+    _sandbox()
+    t = pq.upsert({"title": "T", "timeline": " 2026-12 "})
+    assert t["timeline"] == "2026-12" and t["pinned"] == ""
+    t = pq.upsert({"id": t["id"], "timeline": "2027-02-28", "pinned": True})
+    assert (t["timeline"], t["pinned"]) == ("2027-02-28", "1")
+    for bad in ("2026-13", "2027-02-30", "2026-1", "26-12", "2026-12-1", "soon"):
+        try:
+            pq.upsert({"id": t["id"], "timeline": bad}); assert False, bad
+        except ValueError as e:
+            assert str(e) == "invalid_timeline"
+    t = pq.upsert({"id": t["id"], "timeline": "", "pinned": False})
+    assert (t["timeline"], t["pinned"]) == ("", "") and pq.load_tasks()[0]["title"] == "T"

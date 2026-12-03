@@ -75,6 +75,9 @@ body {
 }
 
 header {
+  position: sticky; /* the menu stays in reach while scrolling */
+  top: 0;
+  z-index: 15;
   display: flex;
   gap: .5rem;
   align-items: center;
@@ -580,7 +583,7 @@ img.picon {
 }
 
 .c-top .c-title {
-  flex: 1 1 9rem;
+  flex: 1 1 14rem; /* room for the stopwatch button after the title */
   min-width: 0
 }
 
@@ -703,8 +706,23 @@ img.picon {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600;
-  text-transform: uppercase;
+  flex-direction: column;
+  gap: .2rem;
+  padding: .3rem;
   overflow: hidden
+}
+
+.fileth b {
+  text-transform: uppercase
+}
+
+.fileth small {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
 }
 
 .c-thumbs .fileth {
@@ -744,6 +762,7 @@ img.picon {
 }
 
 .c-foot {
+  clear: both; /* below the due date on the right */
   display: flex;
   flex-wrap: wrap;
   gap: .35rem;
@@ -2136,10 +2155,10 @@ kbd {
 
 .pr {
   display: grid;
-  grid-template-columns: minmax(18rem, 1fr) 7.5rem 7.5rem 9rem 5.5rem 5.5rem 6.5rem 4.4rem;
+  grid-template-columns: minmax(18rem, 1fr) 7.5rem 7.5rem 9rem 5.5rem 6.5rem 5.5rem 6.5rem 4.4rem;
   gap: .8rem;
   align-items: center;
-  min-width: 65rem;
+  min-width: 72rem;
   padding: .5rem .9rem;
   border-top: 1px solid var(--line);
   font-size: var(--fs-sm);
@@ -2176,7 +2195,7 @@ kbd {
 }
 
 .psec {
-  min-width: 62rem;
+  min-width: 69rem;
   padding: .45rem .9rem;
   border-top: 1px solid var(--line);
   background: var(--bg);
@@ -2395,6 +2414,115 @@ button.emo svg {
 .due small {
   font-weight: 400;
   opacity: .85
+}
+
+/* a card's days left, big on the right, with the date under it */
+.c-due {
+  flex: none;
+  max-width: 45%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right
+}
+
+.c-due b {
+  font-size: 2.8rem;
+  line-height: 1.15;
+  font-weight: 800
+}
+
+/* a Board column is too narrow for the facts beside it: the countdown sits above them, on the right like on the Queue */
+.col .c-body {
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem
+}
+
+.col .c-due {
+  order: -1;
+  max-width: none
+}
+
+/* on the Board the priority sits with the chips, so Start and Mark done fit beside the title */
+.col .c-top .c-title {
+  flex-basis: 9rem
+}
+
+/* a narrow card breaks the due date between the date and the time, not inside them */
+.c-due .nw {
+  white-space: nowrap
+}
+
+.col .c-due b {
+  font-size: 2rem
+}
+
+/* the words of the countdown ("还剩", "overdue") are small; words after the number get their own line */
+.c-due b i {
+  font-size: .45em;
+  font-style: normal;
+  font-weight: 700
+}
+
+.c-due b i.nl {
+  display: block
+}
+
+.c-due.soon b {
+  color: light-dark(#f2b200, #ffd43b)
+}
+
+.c-due.late small {
+  color: color-mix(in srgb, var(--danger) 65%, var(--card))
+}
+
+.c-due small {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-weight: 400
+}
+
+.c-due.fin b {
+  color: var(--ok-fg);
+  font-style: italic;
+  transform: rotate(-6deg);
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--ok-fg) 25%, transparent)
+}
+
+/* a finished card's big tick, also on Mark done while its countdown runs */
+.ib.mdone[aria-pressed=true] svg {
+  width: 3.2rem;
+  height: 3.2rem
+}
+
+.sealsvg {
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / .25))
+}
+
+.seal svg {
+  display: block;
+  width: 3.2rem;
+  height: 3.2rem
+}
+
+.wgo {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem
+}
+
+.wgo svg {
+  width: var(--ico-l);
+  height: var(--ico-l)
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none
 }
 
 .qlay {
@@ -2698,9 +2826,13 @@ body.dragging * {
   height: var(--ico-l)
 }
 
+html {
+  scroll-padding-top: calc(var(--hh, 0px) + .5rem) /* items scrolled to stay clear of the header */
+}
+
 .wbar {
   position: sticky;
-  top: .5rem;
+  top: calc(var(--hh, 0px) + .5rem);
   z-index: 10;
   display: flex;
   align-items: flex-end;
@@ -3542,4 +3674,238 @@ body.cdragging .blk {
   min-width: 2px;
   background: var(--pc);
   border-radius: 4px
+}
+
+/* card blocks: head (title, chips) | body (facts, client, notes beside the countdown) | files, todos, buttons */
+.c-head {
+  padding-bottom: .6rem;
+  border-bottom: 1px dashed var(--line)
+}
+
+.c-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: .65rem
+}
+
+.c-main {
+  flex: 1;
+  min-width: 0
+}
+
+.c-main .facts {
+  margin-top: 0;
+  padding: .55rem .8rem;
+  border-radius: .55rem;
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr))
+}
+
+.c-main .facts:first-child + .c-line {
+  margin-top: .6rem
+}
+
+.c-notes {
+  border-left: 3px solid var(--line);
+  padding-left: .55rem
+}
+
+/* pinned: a thick accent edge on the left, and the pin before the title */
+.card.pinned {
+  border-left: 4px solid var(--accent)
+}
+
+.ib.pin[aria-pressed=true] {
+  color: var(--accent-text)
+}
+
+.ib.pin[aria-pressed=true] svg {
+  fill: currentColor
+}
+
+.c-title .ib.pin,
+.pt .ib.pin {
+  margin-right: .1rem
+}
+
+/* timeline: the calendar icon and the month (or day) */
+.tlv {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  white-space: nowrap
+}
+
+.tli {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  color: var(--accent-text)
+}
+
+button.tlb {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem
+}
+
+button.tlb.on .tli {
+  color: #fff
+}
+
+.tlf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem
+}
+
+.tlf select,
+#detail .bi .tlf select {
+  flex: 1 1 5.5rem;
+  width: auto;
+  min-width: 0
+}
+
+#detail .bi .tlf {
+  flex: 1;
+  min-width: 0
+}
+
+/* a Board card is narrow: two facts a row */
+.col .c-main .facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem .8rem
+}
+
+/* the Timeline filter menu */
+#pmenu .tlpop {
+  width: 19.5rem;
+  max-width: calc(100vw - 2rem);
+  padding: .45rem .5rem
+}
+
+#pmenu .seg {
+  display: flex;
+  gap: .15rem;
+  padding: .2rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--bg)
+}
+
+#pmenu .seg button {
+  flex: 1;
+  justify-content: center;
+  padding: .3rem .4rem;
+  border-radius: .45rem;
+  font-size: var(--fs-sm);
+  white-space: nowrap
+}
+
+#pmenu .seg button[aria-checked=true] {
+  background: var(--card);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px var(--shadow-c)
+}
+
+#pmenu .tlq {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin: .65rem 0 .2rem
+}
+
+#pmenu .tlq button {
+  width: auto;
+  gap: .35rem;
+  padding: .15rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  font-size: var(--fs-xs)
+}
+
+#pmenu .tlq small,
+#pmenu .tlg small {
+  font-size: .68rem;
+  color: var(--muted)
+}
+
+#pmenu .tlg small {
+  min-height: 1.1em /* empty months keep the same height */
+}
+
+#pmenu .tly {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: .55rem 0 .35rem
+}
+
+#pmenu .tly button {
+  width: 2rem;
+  height: 2rem;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.3rem
+}
+
+#pmenu .tly b {
+  font-size: var(--fs-lg)
+}
+
+#pmenu .tlg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: .3rem;
+  user-select: none /* Shift+click picks months, not text */
+}
+
+#pmenu .tlg button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: .4rem 0 .3rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: background .12s, transform .1s
+}
+
+#pmenu .tlg button:hover {
+  border-color: var(--accent)
+}
+
+#pmenu .tlg button:active {
+  transform: scale(.95)
+}
+
+#pmenu .tlg .zero {
+  color: var(--muted)
+}
+
+#pmenu .tlg .now {
+  box-shadow: inset 0 0 0 1.5px var(--accent)
+}
+
+#pmenu .tlg button[aria-pressed=true],
+#pmenu .tlq button[aria-pressed=true] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff
+}
+
+#pmenu .tlg button[aria-pressed=true] small,
+#pmenu .tlq button[aria-pressed=true] small {
+  color: inherit;
+  opacity: .85
+}
+
+#pmenu .tlhint {
+  margin: .5rem .1rem 0;
+  font-size: var(--fs-xs);
+  color: var(--muted)
 }

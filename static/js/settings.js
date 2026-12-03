@@ -181,8 +181,6 @@ function page(m) {
     display: () => card(t("theme"),
         `<select id="sth" aria-label="${t("theme")}">${["auto","light","dark"].map(v=>opt(v,t("theme_"+v),s.theme)).join("")}</select>`
         ) +
-      card(t("animations"), tipChk("set-anim", s.animations, t(
-        "animations_on"), t("animations_hint"))) +
       card(t("kind_colors"),
         `<div id="set-kcol">${KINDS.map(k=>`<label class="chk">${kicon(k)} <input type="color" data-kc="${k}" value="${s.kind_colors[k]}"> ${esc(kname(k))}</label>`).join("")}</div>`,
         kt("kind_colors_hint")) +
@@ -190,6 +188,10 @@ function page(m) {
         "emoji_hint"))) +
       card(t("wip_on_cards"), tipChk("set-wipcards", s.wip_on_cards, t(
         "wip_on_cards_on"), t("wip_on_cards_hint"))),
+    animations: () => card(t("animations"), tipChk("set-anim", s.animations, t(
+        "animations_on"), t("animations_hint"))) +
+      card(t("confetti"), tipChk("set-confetti", s.confetti, t("confetti_on"), t("confetti_hint")) +
+        `<label class="chk">${t("confetti_size")} <select id="set-csize">${["small","medium","big"].map(v=>opt(v,t("confetti_"+v),s.confetti_size)).join("")}</select></label>`),
     structure: () => card(t("agile"), tipChk("set-agile", s.agile, t(
         "agile_on"), t("agile_hint"))) +
       card(t("project_order"),
@@ -219,13 +221,13 @@ function page(m) {
         <label for="set-planwarn">${t("plan_warn")}</label><select id="set-planwarn">${["late","risk"].map(v=>opt(v,t("plan_warn_"+v),s.plan_warn)).join("")}</select>
         <label for="set-riskh">${t("risk_hours")}</label><input id="set-riskh" type="number" min="0" max="1000" step="0.5" value="${s.risk_hours}" ${s.plan_warn=="risk"?"":"disabled"}>`),
     newtask: () => card(t("default_priority"),
-        `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,p,s.default_priority)).join("")}</select>`
+        `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,t(p),s.default_priority)).join("")}</select>`
         ) +
       card(t("default_due_time"),
         `<select id="sdt" aria-label="${t("default_due_time")}">${[...Array(24)].map((_,h)=>opt(pad(h)+":00",fmtT(h,0),s.default_due_time)).join("")}</select>`
         ) +
       card(t("ready_priorities"),
-        `<div id="set-ready">${s.priorities.map(p=>`<label class="chk"><input type="checkbox" data-rdy="${esc(p)}" ${s.ready_priorities.includes(p)?"checked":""}> ${pbars(p)} ${esc(p)}</label>`).join("")}</div><p class="note">${t("ready_priorities_hint")}</p>
+        `<div id="set-ready">${s.priorities.map(p=>`<label class="chk"><input type="checkbox" data-rdy="${esc(p)}" ${s.ready_priorities.includes(p)?"checked":""}> ${pbars(p)} ${esc(t(p))}</label>`).join("")}</div><p class="note">${t("ready_priorities_hint")}</p>
         <div style="margin-top:.8rem">${tipChk("set-paid-ready",s.paid_ready,t("paid_ready"),t("paid_ready_hint"))}</div>`
         ),
     fields: () => card(t("types_label"),
@@ -349,12 +351,6 @@ function page(m) {
         theme: e.target.value
       });
     }; // applies at once
-    $("#set-anim").onchange = e => {
-      document.documentElement.dataset.anim = e.target.checked ? "on" : "off";
-      saveSettings({
-        animations: e.target.checked
-      });
-    };
     m.querySelectorAll("[data-kc]").forEach(c => c.onchange = () =>
       saveSettings(cur_ => ({
         kind_colors: {
@@ -367,6 +363,20 @@ function page(m) {
     });
     $("#set-wipcards").onchange = e => saveSettings({
       wip_on_cards: e.target.checked
+    });
+  }
+  if (stab == "animations") {
+    $("#set-anim").onchange = e => {
+      document.documentElement.dataset.anim = e.target.checked ? "on" : "off";
+      saveSettings({
+        animations: e.target.checked
+      });
+    };
+    $("#set-confetti").onchange = e => saveSettings({
+      confetti: e.target.checked
+    });
+    $("#set-csize").onchange = e => saveSettings({
+      confetti_size: e.target.value
     });
   }
   if (stab == "board") {

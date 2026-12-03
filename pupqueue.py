@@ -1,11 +1,11 @@
 """PupQueue - commission queue tracker. Stdlib only. Run: python pupqueue.py [port]"""
-import base64, csv, hashlib, json, math, mimetypes, re, secrets, shutil, sys, threading, time, urllib.error, urllib.request, uuid, webbrowser
+import base64, csv, hashlib, json, math, mimetypes, os, re, secrets, shutil, subprocess, sys, threading, time, urllib.error, urllib.request, uuid, webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.6.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.9.1", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -13,7 +13,7 @@ PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos"]  # snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos", "timeline", "pinned"]  # timeline: planned "YYYY-MM" or "YYYY-MM-DD"; snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
 PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
 DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
@@ -35,6 +35,8 @@ DEFAULT_SETTINGS = {
     "ready_priorities": ["Critical", "High", "Medium"],  # new tasks with these priorities start in Ready, the rest in Waitlist
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
     "animations": True,  # off = the page shows no animations (the Mark done countdown bar still runs)
+    "confetti": True,  # confetti over the page on Mark done
+    "confetti_size": "medium",  # small, medium or big: how many bits, how large and how high they fly
     "payment_methods": ["Wechat", "Alipay", "Paypal", "Stripe", "Zelle", "Venmo", "Vgen"],
     "payment_icons": {},  # method -> small image as a data URL; a method without one shows a letter badge
     "agile": False,  # on = projects, tasks and todos are called initiatives, epics and stories
@@ -67,6 +69,9 @@ TAB_GONE_S, EMPTY_GRACE_S = 180, 10  # a background tab may ping only once a min
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
 ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
+RUNNABLE = {"exe", "com", "bat", "cmd", "msi", "scr", "pif", "cpl", "msc", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "ps1",
+            "lnk", "url", "reg", "jar", "app", "sh", "command", "py", "pyw", "pyz", "pyc", "chm", "msix", "msixbundle", "appx", "appxbundle",
+            "appinstaller", "application", "msp", "mst", "diagcab", "xll", "wsc", "sct", "scf", "ws", "psm1"}  # opening these runs a program: a client's file is never launched from a click
 INLINE_TYPES = {"application/pdf", "text/plain"}  # besides images, audio and video: files the browser may show itself
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
@@ -137,6 +142,14 @@ def norm_photo(rel):
 
 def photo_list(t, keys=PHOTO_KEYS):
     return [norm_photo(p) for k in keys for p in (t[k] if t else "").split(";") if p]
+
+
+def open_file(f):
+    """Open a file in the computer's own app for its kind, as a double-click would."""
+    if sys.platform == "win32":
+        os.startfile(f)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(f)])
 
 
 def photo_file(rel):
@@ -275,7 +288,8 @@ def clean_settings(s):
     v = out["upload_formats"]
     need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]{1,10}", x.strip().lstrip(".").lower()) for x in v), "invalid_formats")
     out["upload_formats"] = list(dict.fromkeys(x.strip().lstrip(".").lower() for x in v))
-    need(type(out["wip_on_cards"]) is bool, "invalid_bool")
+    need(type(out["wip_on_cards"]) is bool and type(out["confetti"]) is bool, "invalid_bool")
+    need(out["confetti_size"] in ("small", "medium", "big"), "invalid_confetti_size")
     num = lambda v, lo, hi: type(v) in (int, float) and lo <= v <= hi and math.isfinite(v)
     v = out["work_days"]
     need(type(out["plan_check"]) is bool and out["plan_warn"] in ("late", "risk") and type(out["due_warn_days"]) is int and 0 <= out["due_warn_days"] <= 365
@@ -388,6 +402,14 @@ def clean_task(data, old=None):
     t["payment_method"] = t["payment_method"].strip()[:40] if t["paid"] else ""
     t["crossed"] = "1" if str(t["crossed"]) in ("1", "true", "True") else ""
     t["cleared"] = "1" if str(t["cleared"]) in ("1", "true", "True") else ""
+    t["pinned"] = "1" if str(t["pinned"]) in ("1", "true", "True") else ""
+    if "timeline" in data:  # only re-validated when changed, like the email
+        v = t["timeline"] = t["timeline"].strip()
+        try:
+            if v and not (re.fullmatch(r"\d{4}-\d\d(-\d\d)?", v) and datetime.strptime(v, "%Y-%m-%d" if len(v) == 10 else "%Y-%m")):
+                raise ValueError
+        except ValueError:
+            raise ValueError("invalid_timeline")
     t["emoji"] = t["emoji"].strip()[:16]  # room for one emoji built from several characters (skin tone, joined emoji)
     if not t["id"]:
         t["id"], t["created"] = uuid.uuid4().hex[:8], datetime.now().isoformat(timespec="minutes")
@@ -762,7 +784,7 @@ def gcal_jobs(recs, tasks, words, cal):
             path.insert(0, p["title"])
             p = by.get(p["parent"])
         w = lambda k: words.get(k, k)
-        info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {t['priority']}",
+        info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {w(t['priority'])}",
                                        t["due"] and f"{w('due_short')}: {t['due'][:16].replace('T', ' ')}") if x)]
         info += [f"{w(k)}: {t[k]}" for k in ("type", "client_name", "notes") if t[k]]
         body = {"summary": f"{t['emoji']} {' - '.join(x for x in (t['type'], t['title']) if x)}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
@@ -844,7 +866,15 @@ def google_sync():
                     if e.code not in (404, 410):
                         raise
                     ev = ""  # gone for good (or another account): create it again
-            done[rid] = (cal, ev or google_call("POST", path, token, body)["id"], h)
+            if not ev:
+                ev = "pq" + rid  # our own id (Google allows 0-9 and a-v): if the reply is lost, the retry finds the event instead of making a second one
+                try:
+                    google_call("POST", path, token, {**body, "id": ev})
+                except urllib.error.HTTPError as e:
+                    if e.code != 409:  # 409 = it exists already (created before, or deleted in Google): update it instead
+                        raise
+                    google_call("PATCH", f"{path}/{ev}", token, body)
+            done[rid] = (cal, ev, h)
     except urllib.error.HTTPError as e:
         err, detail = "google_failed", f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}"
     except (OSError, ValueError, KeyError) as e:  # URLError is an OSError: offline or timed out
@@ -1060,6 +1090,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"cleared": clear_completed()})
             elif self.path == "/api/photos/clear-finished":
                 self._send(200, clear_finished_photos())
+            elif self.path == "/api/photos/open":
+                f = photo_file(json.loads(self._body())["path"])
+                if not f:
+                    raise ValueError("not_found")
+                if f.suffix.lstrip(".").lower() in RUNNABLE:
+                    raise ValueError("runnable_file")
+                try:
+                    open_file(f)
+                except OSError:  # no app for this kind of file
+                    raise ValueError("open_failed")
+                self._send(200, {"ok": True})
             elif self.path == "/api/upload":
                 # the browser sends the name percent-encoded: HTTP headers can't carry raw non-ASCII (e.g. Chinese) names
                 ext = Path(unquote(self.headers.get("X-Filename", ""))).suffix.lstrip(".").lower()

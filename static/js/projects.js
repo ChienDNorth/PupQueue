@@ -24,9 +24,9 @@ function page(m) {
     const kids = kidsIn(x.id),
       open = fon || openT.has(x.id); // filtering: every match is unfolded
     return `<div class="pr ${lv?"":"top"} ${sel==x.id?"on":""} ${x.status=="Completed"?"fin":""} ${fon&&!hits.includes(x)?"ctx":""}" data-row="${x.id}" style="--lv:${lv}" tabindex="0" draggable="true">
-      <div class="pt">${kids.length&&fon?`<span class="chev open" aria-hidden="true">›</span>`:kids.length?`<button class="chev ${open?"open":""}" data-tog="${x.id}" aria-expanded="${open}" title="${t("toggle_children")}" aria-label="${t("toggle_children")}">›</button>`:`<span class="chev"></span>`}${kicon(x.kind)}${emo(x,1)}<span class="pn" title="${esc(fullTitle(x))}">${esc(x.title)}</span>${x.type?`<span class="kd">${esc(x.type)}</span>`:""}${snoozed(x)?"💤":""}</div>
+      <div class="pt">${kids.length&&fon?`<span class="chev open" aria-hidden="true">›</span>`:kids.length?`<button class="chev ${open?"open":""}" data-tog="${x.id}" aria-expanded="${open}" title="${t("toggle_children")}" aria-label="${t("toggle_children")}">›</button>`:`<span class="chev"></span>`}${pinBtn(x)}${kicon(x.kind)}${emo(x,1)}<span class="pn" title="${esc(fullTitle(x))}">${esc(x.title)}</span>${x.type?`<span class="kd">${esc(x.type)}</span>`:""}${snoozed(x)?"💤":""}</div>
       <div><span class="st" data-s="${x.status}">${t(x.status)}</span>${x.status=="Completed"&&x.completed_at?`<small class="dim fd" title="${t("finished_at")}: ${esc(fmtDT(x.completed_at))}">${esc(new Date(x.completed_at).toLocaleDateString(loc(),{month:"short",day:"numeric"}))}</small>`:""}</div>
-      <div class="pp">${pbars(x.priority)}<small>${esc(x.priority)}</small></div><div class="pgc">${prog(x)}</div><div>${dueInfo(x,1)}</div><div>${esc(x.estimate)}</div>
+      <div class="pp">${pbars(x.priority)}<small>${esc(t(x.priority))}</small></div><div class="pgc">${prog(x)}</div><div>${dueInfo(x,1)}</div><div>${tlShow(x.timeline)}</div><div>${esc(x.estimate)}</div>
       <div>${x.price?payChip(x):""}</div><div class="acts-r">${watchBtn(x)}${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`;
   };
   const loose = looseItems().filter(x => !fon || shown.has(x.id)),
@@ -36,11 +36,11 @@ function page(m) {
     <span class="sp"></span>${fon?"":`<button class="sm" data-all="1">${t("expand_all")}</button><button class="sm" data-all="0">${t("collapse_all")}</button>`}</div>
     ${searchBox()}<div class="toolbar"><b>${t("filters")}</b>${tip(t("info_pfilters"))}
     ${sl("pfs",[["all",t("status")+": "+t("all")],["open",t("status_open")],...S.statuses.map(s=>[s,t(s)])],PF.status)}
-    ${sl("pfp",[["all",t("priority")+": "+t("all")],...S.settings.priorities.map(p=>[p,t("only")+" "+p])],PF.prio)}
+    ${sl("pfp",[["all",t("priority")+": "+t("all")],...S.settings.priorities.map(p=>[p,t("only")+" "+t(p)])],PF.prio)}
     ${msel("pft",t("type"),PF.type)}
     ${msel("pfd",t("part_paid"),PF.paid)}
     ${fon?`<button id="pfx">${t("clear")}</button><span class="sp"></span><span class="count">${hits.length} ${t("tasks_word")}</span>`:""}</div>
-    <div class="ptab"><div class="pr hd"><div>${t("title")}</div><div>${t("status")}</div><div>${t("priority")}</div><div>${t("progress")}</div><div>${t("due_short")}</div><div>${t("estimate_short")}</div><div>${t("paid")}</div><div></div></div>
+    <div class="ptab"><div class="pr hd"><div>${t("title")}</div><div>${t("status")}</div><div>${t("priority")}</div><div>${t("progress")}</div><div>${t("due_short")}</div><div>${t("timeline")}</div><div>${t("estimate_short")}</div><div>${t("paid")}</div><div></div></div>
     ${ord(tops).map(x=>row(x,0)).join("")}<div class="psec ${loose.length?"":"empty"}">${esc(kt("no_parent"))}</div>${loose.length?`${ord(loose).map(x=>row(x,0)).join("")}`:""}
     ${tops.length||loose.length?"":`<p class="count" style="padding:1rem">${t("no_tasks")}</p>`}</div></div>`;
   bindSearch();

@@ -1,4 +1,29 @@
 # Changelog
+## v5.9.1
+- Files that can run programs are never opened from a click: Python scripts (.py, .pyw...), help files (.chm), app installers (.msix, .appx...) and a few more joined the list.
+- Google Calendar: the priority in an event's description is in your language, like the rest of it.
+- Google Calendar: when the connection drops just as an event is made, the next sync updates that event instead of making a second copy.
+- The "can it be finished in time?" check is quicker with many time records.
+## v5.9.0
+- New field: Timeline (排期), the month you plan to work on an item; pick a day too if you know it. Set it in the edit window or in the details (Time section). It shows on cards (Queue and Board) and in its own column on the Projects page.
+- Queue > Advanced filters > Timeline: sort soonest first or latest first (items without a timeline go last), quick picks (This month, Next month, Next 3 months, No timeline), and a month grid with how many items each month has. Tick several months; Shift+click ticks every month in between. The Show button says how many items will be left.
+- Pin to top: the pin button in the details puts an item first on the Queue, the Board and the Projects page, whatever the order or sorting. Pinned items are still sorted among themselves and still follow the filters. Click the pin on the card to unpin.
+- Cards are laid out in blocks: title and chips on top, then the facts (timeline, price, estimate, time spent) in a shaded box with the client and notes under it and the countdown beside them, then files, todos and buttons. On the Board the countdown sits above the facts, and the facts take two to a row.
+## v5.8.1
+- On the Board, the priority shows just its bars icon; hover it to see the name.
+- Priority names are translated everywhere (cards, menus, filters, Settings, the Projects page), and search finds tasks by the translated name too.
+## v5.8.0
+- Dragging a task or project to Completed on the Board pops the confetti too (a small puff for a todo, where it was dropped).
+- Settings > Animations > Confetti has a Size: Small, Medium (as before) or Big. Bigger means more bits, larger ones, flying higher.
+## v5.7.1
+- Reference and WIP files that aren't pictures (pdf, txt, docx...) show a tile with their kind and file name. Clicking one in the details opens it in the computer's own app instead of downloading it. Files that can run programs (exe, bat...) are not opened this way.
+## v5.7.0
+- Cards show the days left in big on the right ("2 days" big, "left" small under it; "还剩" small, "15天" big), with "Due date:" and the date under it. Close due dates are bright yellow; past ones red, with the date in a lighter red. Finished cards show "Finished!" there instead, and a big green tick in the top right corner.
+- Mark done turns into that green tick at once, while its 7-second countdown runs; click it again to undo.
+- The stopwatch button sits right after the card's title (on the Board it stays beside Mark done, and the priority moves to the chips so the buttons fit beside the title; the chips sit next to the countdown instead of under it).
+- The Log work window has a "Start the stopwatch" button: it times the chosen item from now instead of typing the times.
+- The header (Create, Projects, Queue, Board…) stays at the top while scrolling.
+- Confetti pops over the page when you mark a task or project done, and a small puff when you tick a todo. Turn it off in Settings > Animations, which now has its own section (the Animations switch moved there from Display).
 ## v5.6.1
 - The "done in time" check no longer counts a parent's estimate on top of its children's: the larger one counts. 10 tasks of 10 hours in a 50-hour project count as 100 hours; in a 150-hour project, as 150. Time recorded on anything inside a project is taken off the project's own estimate.
 ## v5.6.0
