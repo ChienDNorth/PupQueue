@@ -31,8 +31,8 @@ let S, T, R, L = {},
     adv: false,
     prio: "all",
     price: null,
-    paid: "any",
-    type: "all",
+    paid: [],
+    type: [],
     est: null,
     estSort: "",
     snoozed: false,
@@ -1344,10 +1344,13 @@ const openT = new Set(JSON.parse(localStorage.openT ||
 const PF0 = {
     status: "all",
     prio: "all",
-    type: "all",
-    paid: "any"
+    type: [],
+    paid: []
   },
   PF = kept("PF", PF0); // Projects page filters
+for (const f of [F, PF])
+  for (const k of ["type", "paid"])
+    if (!Array.isArray(f[k])) f[k] = []; // a tab opened before these became multi-choice kept one choice as text
 // Projects page order: finished last, then priority (unless the setting says by hand), then due date (if the setting says so; none = last), then the dragged order
 const pord = l => {
   const o = S.settings.project_order;
@@ -1459,6 +1462,25 @@ function bindSearch() {
 }
 const sl = (id, opts, v) =>
   `<select id="${id}">${opts.map(([a,b])=>`<option value="${esc(a)}" ${a==v?"selected":""}>${esc(b)}</option>`).join("")}</select>`;
+// a filter button whose menu ticks any number of options; none ticked = All
+const msel = (id, label, cur) =>
+  `<button id="${id}" class="${cur.length?"on":""}" aria-haspopup="true">${esc(label)}${cur.length?` (${cur.length})`:""} ▾</button>`;
+
+function multiMenu(anchor, opts, cur, apply, focus) {
+  popMenu(anchor, [["", t("all")], ...opts].map(([v, lab]) =>
+    `<label class="mchk"><input type="checkbox" value="${esc(v)}" ${(v?cur.includes(v):!cur.length)?"checked":""}> ${esc(lab)}</label>`
+    ).join(""));
+  const m = $("#pmenu");
+  if (!m) return;
+  [...m.querySelectorAll("input")].find(b => b.value === focus)?.focus();
+  m.onchange = e => {
+    const v = e.target.value,
+      next = !v ? [] : e.target.checked ? [...cur, v] : cur.filter(x => x !=
+        v);
+    apply(next); // redraws the page, which closes the menu: open it again on the new button
+    multiMenu($("#" + anchor.id), opts, next, apply, v);
+  };
+}
 const byPrio = (a, b) => pr(a.priority) - pr(b.priority) || (a.due || "~")
   .localeCompare(b.due || "~");
 async function act(a, id, btn) {

@@ -4,7 +4,7 @@ function page(m) {
   const hit = x => findTask(F.q, x) && (PF.status == "all" || (PF.status ==
       "open" ? x.status != "Completed" : x.status == PF.status)) && (PF.prio ==
       "all" || x.priority == PF.prio) &&
-    (PF.type == "all" || x.type == PF.type) && (PF.paid == "any" || payState(x) == PF.paid);
+    (!PF.type.length || PF.type.includes(x.type)) && (!PF.paid.length || PF.paid.includes(payState(x)));
   const fon = F.q.trim() || JSON.stringify(PF) != JSON.stringify(PF0),
     hits = T.filter(hit),
     shown = new Set();
@@ -42,8 +42,8 @@ function page(m) {
     ${searchBox()}<div class="toolbar"><b>${t("filters")}</b>${tip(t("info_pfilters"))}
     ${sl("pfs",[["all",t("status")+": "+t("all")],["open",t("status_open")],...S.statuses.map(s=>[s,t(s)])],PF.status)}
     ${sl("pfp",[["all",t("priority")+": "+t("all")],...S.settings.priorities.map(p=>[p,t("only")+" "+p])],PF.prio)}
-    ${sl("pft",[["all",t("type")+": "+t("all")],...S.settings.types.map(x=>[x,x])],PF.type)}
-    ${sl("pfd",[["any",t("paid")+" "+t("any")],["yes",t("yes")],["partial",t("partial")],["no",t("no")]],PF.paid)}
+    ${msel("pft",t("type"),PF.type)}
+    ${msel("pfd",t("part_paid"),PF.paid)}
     ${fon?`<button id="pfx">${t("clear")}</button><span class="sp"></span><span class="count">${hits.length} ${t("tasks_word")}</span>`:""}</div>
     <div class="ptab"><div class="pr hd"><div>${t("title")}</div><div>${t("status")}</div><div>${t("priority")}</div><div>${t("progress")}</div><div>${t("due_short")}</div><div>${t("estimate_short")}</div><div>${t("paid")}</div><div></div></div>
     ${ord(tops).map(x=>row(x,0)).join("")}<div class="psec ${loose.length?"":"empty"}">${esc(kt("no_parent"))}</div>${loose.length?`${ord(loose).map(x=>row(x,0)).join("")}`:""}
@@ -51,13 +51,18 @@ function page(m) {
   bindSearch();
   [
     ["pfs", "status"],
-    ["pfp", "prio"],
-    ["pft", "type"],
-    ["pfd", "paid"]
+    ["pfp", "prio"]
   ].forEach(([id, k]) => $("#" + id).onchange = e => {
     PF[k] = e.target.value;
     render();
   });
+  [
+    ["pft", "type", S.settings.types.map(x => [x, x])],
+    ["pfd", "paid", [["yes",t("yes")],["partial",t("partial")],["no",t("no")]]]
+  ].forEach(([id, k, o]) => $("#" + id).onclick = e => multiMenu(e.currentTarget, o, PF[k], v => {
+    PF[k] = v;
+    render();
+  }));
   if (fon) $("#pfx").onclick = () => {
     Object.assign(PF, PF0);
     F.q = "";
