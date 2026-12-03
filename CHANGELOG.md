@@ -1,4 +1,9 @@
 # Changelog
+## v5.6.0
+- Due dates show how many days are left ("3 days left", "due today", "2 days overdue") on cards, in the details and on the Projects page.
+- A due date that has passed is red. One that is close turns yellow: 7 days or fewer by default, changed or turned off in Settings > Due dates.
+- New check (on by default): can everything be finished in time with your work hours? Work is done in order of due date, then priority (high to low); what's left of an item is its estimate minus the time already recorded on it, and items without a due date follow their parent's. Hours already recorded today and this week are taken off what's free. A due date that can't be met turns yellow with a ⚠ that says why.
+- Settings > Due dates: the days you work, the most hours a day and a week (8 and 40 by default), and whether to warn only when something can't be finished in time, or also when fewer than 4 spare hours (changeable) are left.
 ## v5.5.3
 - The Drawing type and Paid filters on the Queue and Projects pages are now buttons named just "Drawing type" and "Paid". Each opens a list of checkboxes, so you can tick several types or payment states at once; "All" is ticked by default and ticking it clears the others. The button shows how many are ticked.
 ## v5.5.2

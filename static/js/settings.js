@@ -210,6 +210,14 @@ function page(m) {
         "todos_on_board_on"), kt("todos_on_board_hint"))),
     calendar: () => card(t("records_to_wip"), tipChk("set-rwip", s.records_to_wip, t(
         "records_to_wip_on"), kt("records_to_wip_hint"))),
+    due: () => card(t("due_warn_days"),
+        `<input id="set-duewarn" type="number" min="0" max="365" step="1" value="${s.due_warn_days}" aria-label="${t("due_warn_days")}"><p class="note">${t("due_warn_days_hint")}</p>`) +
+      card(t("plan_check"), tipChk("set-plan", s.plan_check, t("plan_check_on"), t("plan_check_hint")) +
+        `<label>${t("work_days")}</label><div id="set-wdays">${[1,2,3,4,5,6,0].map(d=>`<label class="chk"><input type="checkbox" data-wd="${d}" ${s.work_days.includes(d)?"checked":""}> ${esc(new Date(2026,0,4+d).toLocaleDateString(loc(),{weekday:"short"}))}</label>`).join("")}</div>
+        <label for="set-dayh">${t("day_hours")}</label><input id="set-dayh" type="number" min="0.1" max="24" step="0.5" value="${s.day_hours}">
+        <label for="set-weekh">${t("week_hours")}</label><input id="set-weekh" type="number" min="0.1" max="168" step="0.5" value="${s.week_hours}">
+        <label for="set-planwarn">${t("plan_warn")}</label><select id="set-planwarn">${["late","risk"].map(v=>opt(v,t("plan_warn_"+v),s.plan_warn)).join("")}</select>
+        <label for="set-riskh">${t("risk_hours")}</label><input id="set-riskh" type="number" min="0" max="1000" step="0.5" value="${s.risk_hours}" ${s.plan_warn=="risk"?"":"disabled"}>`),
     newtask: () => card(t("default_priority"),
         `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,p,s.default_priority)).join("")}</select>`
         ) +
@@ -413,6 +421,35 @@ function page(m) {
     $("#set-rwip").onchange = e => saveSettings({
       records_to_wip: e.target.checked
     });
+  }
+  if (stab == "due") {
+    // a number box: saved if it's in range, else the old value comes back
+    const num = (id, k, lo, hi, int) => $("#" + id).onchange = e => {
+      const v = +e.target.value;
+      if (e.target.value !== "" && v >= lo && v <= hi && (!int || Number.isInteger(v))) saveSettings({
+        [k]: v
+      });
+      else {
+        flash(t("err_invalid_due_settings"), true);
+        e.target.value = S.settings[k];
+      }
+    };
+    num("set-duewarn", "due_warn_days", 0, 365, 1);
+    num("set-dayh", "day_hours", 0.1, 24);
+    num("set-weekh", "week_hours", 0.1, 168);
+    num("set-riskh", "risk_hours", 0, 1000);
+    $("#set-plan").onchange = e => saveSettings({
+      plan_check: e.target.checked
+    });
+    m.querySelectorAll("[data-wd]").forEach(c => c.onchange = () => saveSettings({
+      work_days: [...m.querySelectorAll("[data-wd]:checked")].map(i => +i.dataset.wd)
+    }));
+    $("#set-planwarn").onchange = e => {
+      $("#set-riskh").disabled = e.target.value != "risk";
+      saveSettings({
+        plan_warn: e.target.value
+      });
+    };
   }
   if (stab == "calendars") {
     $("#gsave").onclick = async () => {

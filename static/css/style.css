@@ -2387,6 +2387,16 @@ button.emo svg {
   font-weight: 600
 }
 
+.soon {
+  color: var(--part-fg);
+  font-weight: 600
+}
+
+.due small {
+  font-weight: 400;
+  opacity: .85
+}
+
 .qlay {
   display: flex;
   gap: 1rem;

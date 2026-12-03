@@ -133,8 +133,12 @@ def test_settings_file_and_import():
                       ({"language": "xx"}, "invalid_language"), ({"theme": "neon"}, "invalid_theme"), ({"currency": "euro"}, "invalid_currency"),
                       ({"default_due_time": "9:00"}, "invalid_time"), ({"shortcuts": "Enter"}, "invalid_shortcuts"),
                       ({"shortcuts": {"bogus": "A"}}, "invalid_shortcuts"), ({"shortcuts": {"save_task": "Ctrl+ Enter"}}, "invalid_shortcuts"),
-                      ({"shortcuts": {"save_task": "Enter"}}, "invalid_shortcuts")]:  # same keys as finish_field
+                      ({"shortcuts": {"save_task": "Enter"}}, "invalid_shortcuts"), ({"due_warn_days": -1}, "invalid_due_settings"),
+                      ({"day_hours": 0}, "invalid_due_settings"), ({"week_hours": 200}, "invalid_due_settings"), ({"work_days": [7]}, "invalid_due_settings"),
+                      ({"plan_warn": "soon"}, "invalid_due_settings"), ({"plan_check": 1}, "invalid_due_settings"), ({"risk_hours": True}, "invalid_due_settings")]:  # same keys as finish_field
         assert call("POST", "/api/settings", bad)["error"] == code, bad
+    s = call("POST", "/api/settings", {"work_days": [5, 1, 1], "day_hours": 10, "week_hours": 37.5})
+    assert (s["work_days"], s["day_hours"], s["week_hours"]) == ([1, 5], 10, 37.5)
     # a partial shortcuts value keeps the other shortcut
     assert call("POST", "/api/settings", {"shortcuts": {"save_task": "Ctrl+S"}})["shortcuts"] == {**pq.DEFAULT_SETTINGS["shortcuts"], "save_task": "Ctrl+S"}
     assert call("POST", "/api/settings", {"shortcuts": {"cross_out": "Ctrl+X"}})["shortcuts"]["cross_out"] == "Ctrl+X"
