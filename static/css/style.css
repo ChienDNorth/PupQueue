@@ -17,6 +17,8 @@
   --ok-fg: light-dark(#18763f, #79e0a6);
   --bad-bg: light-dark(#fde8eb, #3d1d28);
   --bad-fg: light-dark(#b42a40, #ff8da0);
+  --part-bg: light-dark(#fdf1dc, #3a2c12);
+  --part-fg: light-dark(#94560a, #ffc56b);
   --zz-bg: light-dark(#efeafc, #2b2550);
   --zz-fg: light-dark(#5b3fc0, #b6a6ff);
   /* type scale: page title / body / label+control / meta / caption */
@@ -620,6 +622,11 @@ img.picon {
 .chip.bad {
   background: var(--bad-bg);
   color: var(--bad-fg)
+}
+
+.chip.part {
+  background: var(--part-bg);
+  color: var(--part-fg)
 }
 
 .chip.zz {

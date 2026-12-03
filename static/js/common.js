@@ -339,6 +339,15 @@ const payIcon = n => {
     `hsl(${[...n].reduce((h,ch)=>(h*31+ch.codePointAt(0))>>>0,7)%360} 55% 42%)`; // other methods: a steady colour from the name
   return `<span class="picon" style="background:${c}" aria-hidden="true">${esc([...n][0].toUpperCase())}</span>`;
 };
+// any amount below the price is a part payment; no amount noted counts as fully paid
+const payState = x => {
+  const a = parseFloat(x.paid_amount);
+  return !x.paid || a === 0 ? "no" : a < parseFloat(x.price) ? "partial" : "yes";
+};
+const payChip = x => {
+  const s = payState(x);
+  return chip((s == "no" ? '<span aria-hidden="true">✕</span> ' : payIcon(x.payment_method)) + t(s), {no: "bad", partial: "part", yes: "ok"}[s]);
+};
 // [category, element id to jump to, label]; the open category lists its items under it, and search looks through all of them
 const setItems = () => [
   ["calendars", "set-google", "google_calendar"],
@@ -572,7 +581,7 @@ const fullTitle = x => {
     social: nets,
     title: x.title,
     price: x.price && x.price + cur(x),
-    paid: x.paid && t("yes")
+    paid: payState(x) != "no" && t(payState(x))
   };
   return S.settings.title_order.map(k => parts[k]).filter(Boolean).join(" - ");
 };
@@ -996,7 +1005,7 @@ function card(x, board) {
     ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
   return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
   ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${watchBtn(x)}${doneBtn(x)}</div></div>
-  <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
+  <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
   ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
@@ -1593,7 +1602,7 @@ function detail() {
       `<div>${esc(s.net)}: ${esc(s.handle)}</div>`).join(""),
     par = T.find(y => y.id == x.parent);
   d.innerHTML =
-    `<div class="dd-h"><div><h2 class="ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></h2><div class="chips" style="margin:.2rem 0 0">${chip(esc(kname(x.kind)))}${tip(kt("kind_info_"+x.kind),undefined,0,"structure:set-agile")}${pbadge(x)}${x.type?chip(esc(x.type),"gray"):""}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
+    `<div class="dd-h"><div><h2 class="ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></h2><div class="chips" style="margin:.2rem 0 0">${chip(esc(kname(x.kind)))}${tip(kt("kind_info_"+x.kind),undefined,0,"structure:set-agile")}${pbadge(x)}${x.type?chip(esc(x.type),"gray"):""}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
     <div class="acts-r">${watchBtn(x)}${doneBtn(x)}<button class="sm" data-dx title="${t("close")}" aria-label="${t("close")}">✕</button></div></div>
   <div class="dsec"><h3>${t("sec_basic")}${tip(t("info_basic"))}</h3><dl class="bi">${basicRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button>${f=="parent"&&par?`<button class="sm" data-pick="${par.id}" title="${esc(par.title)}">↗</button>`:""}</dd>`).join("")}</dl></div>
   ${CK[x.kind]?`<div class="dsec"><h3>${t("children")}${x.kind=="task"?tip(kt("info_todos"),undefined,0,"structure:set-todo-order"):tip(kt("info_kids"),undefined,0,"structure:set-porder")}</h3><div class="kids">${(x.kind=="task"?todosOf(x.id):pord(kidsOf(x.id))).map(k=>k.kind=="todo"?`<div>${todoBtn(k,1)}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}</div>`:`<div data-kid="${k.id}">${kicon(k.kind)}${emo(k)}<button class="lnk ${k.status=="Completed"?"done":""}" data-pick="${k.id}" title="${kt("kid_hint")}">${esc(k.title)}</button>${chip(t(k.status),"gray")}${GRIP}<button class="sm" data-a="edit" data-id="${k.id}">${t("edit")}</button>${watchBtn(k)||`<span class="mdone-sp"></span>`}${doneBtn(k)||`<span class="mdone-sp"></span>`}</div>`).join("")}</div>
@@ -1638,8 +1647,7 @@ const basicRows = x => {
     ["price", x.price && esc(x.price) + " " + esc(cur(x)), () =>
       `<input name="price" type="number" step="any" min="0" value="${esc(x.price)}">${curSel("currency",cur(x))}`
     ],
-    ["paid", chip(x.paid ? payIcon(x.payment_method) + t("yes") : t("no"), x
-      .paid ? "ok" : "bad")], // no editor: one click switches it
+    ["paid", payChip(x)], // no editor: one click switches it
     ...x.paid ? [
       ["paid_amount", x.paid_amount && esc(x.paid_amount) + " " + esc(cur(
           x)), () =>

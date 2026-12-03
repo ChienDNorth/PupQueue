@@ -19,7 +19,7 @@
   "client_name": "Client name", "client_email": "Client email", "socials": "Social media", "add_social": "+ Add social",
   "notes": "Other information", "photos": "Reference images", "add_photos": "Add or drop files",
   "status": "Status", "created": "Created", "email_placeholder": "name@example.com",
-  "filters": "Filters", "all": "All", "only": "Only", "any": "Any", "yes": "Paid", "no": "Unpaid",
+  "filters": "Filters", "all": "All", "only": "Only", "any": "Any", "yes": "Paid", "no": "Unpaid", "partial": "Partially paid",
   "show_snoozed": "Show snoozed", "snoozed_until": "Snoozed until",
   "Waitlist": "Waitlist", "Ready": "Ready", "WIP": "WIP", "Completed": "Completed",
   "language": "Language", "theme": "Theme", "theme_auto": "Follow system", "theme_light": "Light (blue & white)", "theme_dark": "Dark (blue)", "currency_auto": "Follow language", "default_due_time": "Default due time (when a date is picked)",

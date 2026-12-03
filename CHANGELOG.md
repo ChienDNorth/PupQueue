@@ -1,4 +1,6 @@
 # Changelog
+## v5.5.1
+- The paid chip on cards and in the details now has three states: Unpaid (with a ✕), Partially paid when the amount paid is above 0 but below the price, and Paid when it covers the price (or no amount is noted). The title part shows "Partially paid" too.
 ## v5.5.0
 - New WIP images (过程图) for projects, tasks and todos: a section in the item's details where you click the tile or drop files to add progress pictures; they save at once. They are not offered when creating an item, and an item's edit window lists them too so you can remove one. Saved in the same photos folders, named after the item with `_WIP`.
 - WIP images only show in the details; Settings > Display > "Show WIP images on cards" puts them on the cards too.
