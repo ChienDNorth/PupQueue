@@ -23,7 +23,7 @@ function page(m) {
     if (F.prio.startsWith("eq:") && x.priority != F.prio.slice(3))
     return false;
     if (!inR(x.price.trim(), F.price)) return false;
-    if (F.paid != "any" && !!x.paid != (F.paid == "yes")) return false;
+    if (F.paid != "any" && payState(x) != F.paid) return false;
     if (F.type != "all" && x.type != F.type) return false;
     return inR(x.estimate_min, F.est);
   });
@@ -48,7 +48,7 @@ function page(m) {
     `<div class="qlay">${side?`<aside class="side">${tree()}</aside>`:""}<div class="wrap">${searchBox()}<div class="toolbar"><button class="ib" id="side" aria-expanded="${side}" title="${esc(kt("side_toggle"))}" aria-label="${esc(kt("side_toggle"))}">${MENU}</button><b>${t("filters")}</b>${tip(kt("info_queue"))}
   ${sl("fp",[["all",t("priority")+": "+t("all")],...P.map(p=>["eq:"+p,t("only")+" "+p]),["sort:desc",t("prio_high_low")],["sort:asc",t("prio_low_high")]],F.prio)}
   ${sl("ft",[["all",t("type")+": "+t("all")],...S.settings.types.map(x=>[x,x])],F.type)}
-  ${sl("fd",[["any",t("paid")+" "+t("any")],["yes",t("yes")],["no",t("no")]],F.paid)}
+  ${sl("fd",[["any",t("paid")+" "+t("any")],["yes",t("yes")],["partial",t("partial")],["no",t("no")]],F.paid)}
   <button id="fadv" class="${advOn?"on":""}" aria-expanded="${F.adv}">${PLUS}${t("adv_filters")}</button>
   <span class="sp"></span><span class="count">${list.length} ${t("tasks_word")}</span>
   ${F.adv?`<div class="adv"><button id="fpr" class="${F.price?"on":""}">${t("price_range")}${rng(F.price,String)} ▾</button>

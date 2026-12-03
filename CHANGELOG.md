@@ -1,4 +1,6 @@
 # Changelog
+## v5.5.2
+- The Paid filter on the Queue and Projects pages has a "Partially paid" option; "Paid" now lists only fully paid items. The Projects list shows the same three-state chip.
 ## v5.5.1
 - The paid chip on cards and in the details now has three states: Unpaid (with a ✕), Partially paid when the amount paid is above 0 but below the price, and Paid when it covers the price (or no amount is noted). The title part shows "Partially paid" too.
 ## v5.5.0
