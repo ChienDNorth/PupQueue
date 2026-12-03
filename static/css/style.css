@@ -1224,6 +1224,19 @@ dialog::backdrop {
   background: var(--accent-soft)
 }
 
+#pmenu .mchk {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .4rem .7rem;
+  border-radius: .4rem;
+  cursor: pointer
+}
+
+#pmenu .mchk:hover {
+  background: var(--accent-soft)
+}
+
 #pmenu .cur {
   font-weight: 600
 }

@@ -1,4 +1,6 @@
 # Changelog
+## v5.5.3
+- The Drawing type and Paid filters on the Queue and Projects pages are now buttons named just "Drawing type" and "Paid". Each opens a list of checkboxes, so you can tick several types or payment states at once; "All" is ticked by default and ticking it clears the others. The button shows how many are ticked.
 ## v5.5.2
 - The Paid filter on the Queue and Projects pages has a "Partially paid" option; "Paid" now lists only fully paid items. The Projects list shows the same three-state chip.
 ## v5.5.1
