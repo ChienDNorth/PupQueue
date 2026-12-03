@@ -352,7 +352,8 @@ const payChip = x => {
 const setItems = () => [
   ["calendars", "set-google", "google_calendar"],
   ["display", "sth", "theme"],
-  ["display", "set-anim", "animations"],
+  ["animations", "set-anim", "animations"],
+  ["animations", "set-confetti", "confetti"],
   ["display", "set-kcol", "kind_colors"],
   ["display", "set-emoji", "emoji"],
   ["structure", "set-agile", "agile"],
@@ -768,12 +769,20 @@ function chrome() {
     load();
   };
 }
+// the header stays at the top; the stopwatch bar and scrolled-to items keep clear of it
+new ResizeObserver(([e]) => document.documentElement.style.setProperty("--hh", e.target.offsetHeight + "px")).observe($("header"));
 const DONE_MS = 7000,
   pending = {}; // task id -> its Mark done countdown (see cdStart)
 const CHECK = "M140 255L240 375L410 165";
-const doneIcon = on => on ?
-  `<svg viewBox="0 0 550 550" aria-hidden="true"><circle cx="275" cy="275" r="275" fill="#00873a"/><path d="${CHECK}" fill="none" stroke="#fff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></svg>` :
+const doneIcon = on => on ? SEAL_SVG :
   `<svg viewBox="0 0 550 550" aria-hidden="true" style="color:var(--accent)"><circle cx="275" cy="275" r="262" fill="none" stroke="currentColor" stroke-width="26"/><path d="${CHECK}" fill="none" stroke="currentColor" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/><path d="${CHECK}" fill="none" stroke="var(--card)" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// a finished card's big tick: a scalloped green seal, tilted
+const SEAL_SVG = `<svg class="sealsvg" viewBox="0 0 550 550" aria-hidden="true"><polygon points="${[...Array(32)].map((_, i) => {
+    const a = i * Math.PI / 16,
+      r = i % 2 ? 255 : 275;
+    return `${(275 + r * Math.sin(a)).toFixed(1)},${(275 - r * Math.cos(a)).toFixed(1)}`;
+  }).join(" ")}" fill="#00873a" stroke="#00873a" stroke-width="20" stroke-linejoin="round"/><circle cx="275" cy="275" r="205" fill="none" stroke="#fff" stroke-width="14" stroke-dasharray="4 26" stroke-linecap="round"/><path d="${CHECK}" fill="none" stroke="#fff" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const SEAL = () => `<span class="seal" role="img" aria-label="${t("Completed")}" title="${t("Completed")}">${SEAL_SVG}</span>`;
 const doneBtn = (x, txt) => {
   const p = pending[x.id];
   return x.status == "Completed" ? "" :
@@ -1003,15 +1012,14 @@ function card(x, board) {
     ["price", x.price && `${esc(x.price)} ${esc(cur(x))}`],
     ["estimate_short", esc(x.estimate)],
     ["time_spent", esc(spentTxt(x))],
-    ["due_short", dueInfo(x), 1], // 1 = a long date: a row of its own
     ["finished_at", x.status == "Completed" && esc(fmtDT(x.completed_at)), 1]
   ].filter(f => f[1]);
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
     .concat(soc ? [soc] : []).join(" · "),
     ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
   return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
-  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${watchBtn(x)}${doneBtn(x)}</div></div>
-  <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
+  ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>${dueBig(x)}
+  <div class="chips">${board?pbadge(x):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
   ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
@@ -1090,6 +1098,8 @@ async function setTodo(id, cross) {
     id,
     status: "Waitlist"
   };
+  const at = !body.crossed && body.status == "Completed" && $(`${where} [data-todo="${id}"]`)?.getBoundingClientRect();
+  if (at) confetti(at.left + 12, at.top + at.height / 2); // the small puff, from the todo's tick
   try {
     await api("POST", "/api/tasks", body);
   } catch (er) {
@@ -1546,22 +1556,43 @@ let planC = null; // worked out once per redraw
 // the due date with the days left; red once passed, yellow when close (Settings > Due dates) or when the work hours don't leave enough time
 const dueInfo = (x, short) => {
   if (!x.due) return "";
-  const s = S.settings,
-    d = new Date(x.due),
-    now = new Date(),
+  const d = new Date(x.due),
     date = esc(short ? d.toLocaleDateString(loc(), {
       month: "short",
       day: "numeric"
     }) : fmtDT(x.due));
   if (x.status == "Completed") return short ? `<span title="${esc(fmtDT(x.due))}">${date}</span>` : date;
-  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5),
+  const {cls, left, warn} = dueState(x);
+  return `<span class="due ${cls}" title="${esc(fmtDT(x.due))}">${date} <small>${left}</small>${warn}</span>`;
+};
+// days left, its colour class and the ⚠ with why, for an open item with a due date
+const dueState = x => {
+  const s = S.settings,
+    d = new Date(x.due),
+    now = new Date(),
+    days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5),
     past = d < now,
     spare = (planC ??= workPlan())[x.id],
     risk = !past && spare !== undefined && (spare < 0 || s.plan_warn == "risk" && spare < s.risk_hours),
     why = risk && (spare < 0 ? t("plan_late") : t("plan_risk").replace("{h}", Math.round(spare * 10) / 10 + "h")),
     left = past ? (days < 0 ? t(days == -1 ? "due_over_1" : "due_over_n").replace("{n}", -days) : t("due_passed")) :
     days == 0 ? t("due_today") : t(days == 1 ? "due_left_1" : "due_left_n").replace("{n}", days);
-  return `<span class="due ${past?"late":risk||s.due_warn_days&&days<=s.due_warn_days?"soon":""}" title="${esc(fmtDT(x.due))}">${date} <small>${left}</small>${why?` <span role="img" title="${esc(why)}" aria-label="${esc(why)}">⚠</span>`:""}</span>`;
+  return {
+    cls: past ? "late" : risk || s.due_warn_days && days <= s.due_warn_days ? "soon" : "",
+    left,
+    warn: why ? ` <span role="img" title="${esc(why)}" aria-label="${esc(why)}">⚠</span>` : ""
+  };
+};
+const DUE_NUM = /\d+(\s+\S+|\S*)/; // the number and its unit in "5 days overdue", "还剩15天"
+console.assert(["5 days overdue", "还剩15天", "1 day left"].map(v => DUE_NUM.exec(v)[0]).join() == "5 days,15天,1 day", "DUE_NUM");
+// the card's right side: the days left in big with the due date under it; "Finished!" once done
+const dueBig = x => {
+  if (x.status == "Completed") return `<div class="c-due fin"><b>${t("finished_big")}</b></div>`;
+  if (!x.due) return "";
+  const {cls, left, warn} = dueState(x),
+    m = DUE_NUM.exec(left),
+    big = m ? `${left.slice(0, m.index).trim() ? `<i>${left.slice(0, m.index).trim()}</i>` : ""}${m[0]}${left.slice(m.index + m[0].length).trim() ? `<i class="nl">${left.slice(m.index + m[0].length).trim()}</i>` : ""}` : left;
+  return `<div class="c-due ${cls}"><b>${big}${warn}</b><small>${t("due_date_label")} ${fmtDT(x.due).split(" · ").map(p => `<span class="nw">${esc(p)}</span>`).join(" · ")}</small></div>`;
 };
 const byPrio = (a, b) => pr(a.priority) - pr(b.priority) || (a.due || "~")
   .localeCompare(b.due || "~");
@@ -1644,20 +1675,77 @@ async function act(a, id, btn) {
     if (pending[id]) {
       clearTimeout(pending[id].timer);
       delete pending[id];
-    } else pending[id] = cdStart(id, async () => {
-      delete pending[id];
-      try {
-        await api("POST", "/api/tasks", {
-          id,
-          status: "Completed"
-        });
-      } catch (er) {
-        flash(er.message, true);
-      }
-      load();
-    });
+    } else {
+      if (T.find(y => y.id == id)?.kind == "todo") confetti(innerWidth / 2, innerHeight / 2);
+      else confetti();
+      pending[id] = cdStart(id, async () => {
+        delete pending[id];
+        try {
+          await api("POST", "/api/tasks", {
+            id,
+            status: "Completed"
+          });
+        } catch (er) {
+          flash(er.message, true);
+        }
+        load();
+      });
+    }
     render();
   }
+}
+// paper bits over the whole page: two poppers from the bottom corners, or one small puff at (x, y) for a todo
+function confetti(x, y) {
+  if (!S.settings.confetti) return; // its own switch, not the system's reduced motion: it was asked for even with Windows animation effects off
+  const c = document.createElement("canvas"),
+    g = c.getContext("2d"),
+    W = c.width = innerWidth,
+    H = c.height = innerHeight,
+    small = x !== undefined,
+    COL = ["#ff5c8a", "#ffc93c", "#2bb3f3", "#22a06b", "#8a5cf6", "#ff8a3d"],
+    bits = [...Array(small ? 36 : 180)].map((_, i) => {
+      const side = i % 2 ? 1 : -1, // poppers: odd bits from the left corner, even from the right
+        a = small ? Math.random() * Math.PI * 2 : .2 + Math.random() * .5, // popper: angle from straight up, towards the middle
+        v = small ? 2 + Math.random() * 4 : (.025 + Math.random() * .02) * H;
+      return {
+        x: small ? x : side > 0 ? 0 : W,
+        y: small ? y : H,
+        vx: small ? Math.cos(a) * v : side * Math.sin(a) * v,
+        vy: small ? Math.sin(a) * v - 2 : -Math.cos(a) * v,
+        r: Math.random() * 6,
+        vr: Math.random() * .3 - .15,
+        w: small ? 5 : 8,
+        h: small ? 3 : 5,
+        c: COL[i % COL.length]
+      };
+    });
+  c.className = "confetti";
+  c.setAttribute("aria-hidden", "true");
+  document.body.append(c);
+  const t0 = performance.now(),
+    life = small ? 1200 : 3000;
+  (function draw(now) {
+    const k = (now - t0) / life;
+    if (k >= 1) return c.remove();
+    g.clearRect(0, 0, W, H);
+    g.globalAlpha = Math.min(1, (1 - k) * 3); // fades over the last third
+    for (const b of bits) {
+      b.vy += small ? .12 : .3;
+      b.vx *= .985;
+      b.vy *= .985;
+      b.x += b.vx;
+      b.y += b.vy;
+      b.r += b.vr;
+      g.save();
+      g.translate(b.x, b.y);
+      g.rotate(b.r);
+      g.scale(1, Math.cos(b.r * 2)); // flips like paper
+      g.fillStyle = b.c;
+      g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+      g.restore();
+    }
+    requestAnimationFrame(draw);
+  })(t0);
 }
 
 function askChildren(msg) {
@@ -1914,7 +2002,7 @@ function openBlk(r) {
     <label class="fld" id="brem" style="margin-top:.7rem"><span>${t("blk_remind")}</span><select name="remind">${REMIND.map(m=>`<option value="${m}" ${m==rem0?"selected":""}>${m=="off"?t("remind_off"):m?t("remind_before").replace("{t}",fmtDur(m)):t("remind_start")}</option>`).join("")}</select></label>
     <label class="fld" style="margin-top:.7rem"><span>${t("notes")}</span><input name="note" maxlength="500" value="${esc(r.note)}" autocomplete="off"></label>
   </section></div>
-  <div class="dfoot">${r.id?`<button type="button" class="danger" id="bdel" style="margin-right:auto">${t("delete")}</button>`:""}<button type="button" id="bcx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
+  <div class="dfoot">${r.id?`<button type="button" class="danger" id="bdel" style="margin-right:auto">${t("delete")}</button>`:`<button type="button" class="wgo" id="bwatch" style="margin-right:auto">${PLAY}${t("watch_start")}</button>`}<button type="button" id="bcx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
   f.querySelectorAll(".dt").forEach(bindDt);
   const E = n => f.elements[n],
     setErr = (n, m) => {
@@ -1994,6 +2082,22 @@ function openBlk(r) {
     if (o.length) {
       e.preventDefault();
       o.forEach(p => p.classList.add("hide"));
+    }
+  };
+  if (!r.id) $("#bwatch").onclick = async () => { // instead of typing the times: time it from now
+    const what = E("what").value.trim(),
+      ok = fresh ? !!what : ids.has(what);
+    setErr("what", ok ? "" : t(fresh ? "err_title_required" : "err_invalid_item"));
+    if (!ok) return;
+    try {
+      const id = fresh ? (await api("POST", "/api/tasks", {
+        kind: "task",
+        title: what
+      })).id : ids.get(what);
+      d.close();
+      if (running()?.item != id) globalThis.act("watch", id); // the page's act(): the title list's index here is also called act
+    } catch (er) {
+      flash(er.message, true);
     }
   };
   if (r.id) $("#bdel").onclick = async () => {

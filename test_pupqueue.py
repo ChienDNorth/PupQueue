@@ -374,6 +374,9 @@ def test_start_status_payment_and_completed_time():
     assert pq.load_settings()["animations"] is True  # on by default
     try: pq.save_settings({**pq.load_settings(), "animations": "off"}); assert False
     except ValueError as e: assert str(e) == "invalid_animations"
+    assert pq.load_settings()["confetti"] is True
+    try: pq.save_settings({**pq.load_settings(), "confetti": 1}); assert False
+    except ValueError as e: assert str(e) == "invalid_bool"
     # payment method is kept only while paid
     t = pq.upsert({"title": "pay", "paid": True, "payment_method": " Paypal "})
     assert t["payment_method"] == "Paypal"

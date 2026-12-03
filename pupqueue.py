@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.6.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.7.0", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = {
     "ready_priorities": ["Critical", "High", "Medium"],  # new tasks with these priorities start in Ready, the rest in Waitlist
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
     "animations": True,  # off = the page shows no animations (the Mark done countdown bar still runs)
+    "confetti": True,  # confetti over the page on Mark done
     "payment_methods": ["Wechat", "Alipay", "Paypal", "Stripe", "Zelle", "Venmo", "Vgen"],
     "payment_icons": {},  # method -> small image as a data URL; a method without one shows a letter badge
     "agile": False,  # on = projects, tasks and todos are called initiatives, epics and stories
@@ -275,7 +276,7 @@ def clean_settings(s):
     v = out["upload_formats"]
     need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]{1,10}", x.strip().lstrip(".").lower()) for x in v), "invalid_formats")
     out["upload_formats"] = list(dict.fromkeys(x.strip().lstrip(".").lower() for x in v))
-    need(type(out["wip_on_cards"]) is bool, "invalid_bool")
+    need(type(out["wip_on_cards"]) is bool and type(out["confetti"]) is bool, "invalid_bool")
     num = lambda v, lo, hi: type(v) in (int, float) and lo <= v <= hi and math.isfinite(v)
     v = out["work_days"]
     need(type(out["plan_check"]) is bool and out["plan_warn"] in ("late", "risk") and type(out["due_warn_days"]) is int and 0 <= out["due_warn_days"] <= 365

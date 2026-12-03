@@ -231,5 +231,11 @@
   "due_over_1": "1 day overdue",
   "due_over_n": "{n} days overdue",
   "due_passed": "overdue",
-  "err_invalid_due_settings": "That value isn't allowed: days from 0 to 365, at most 24 hours a day and 168 a week, and more than 0."
+  "err_invalid_due_settings": "That value isn't allowed: days from 0 to 365, at most 24 hours a day and 168 a week, and more than 0.",
+  "cat_animations": "Animations",
+  "confetti": "Confetti",
+  "confetti_on": "Confetti on Mark done",
+  "confetti_hint": "Paper confetti pops over the page when you mark a task or project done, and a small puff when you tick a todo.",
+  "finished_big": "Finished!",
+  "due_date_label": "Due date:"
 }

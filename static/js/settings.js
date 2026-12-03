@@ -181,8 +181,6 @@ function page(m) {
     display: () => card(t("theme"),
         `<select id="sth" aria-label="${t("theme")}">${["auto","light","dark"].map(v=>opt(v,t("theme_"+v),s.theme)).join("")}</select>`
         ) +
-      card(t("animations"), tipChk("set-anim", s.animations, t(
-        "animations_on"), t("animations_hint"))) +
       card(t("kind_colors"),
         `<div id="set-kcol">${KINDS.map(k=>`<label class="chk">${kicon(k)} <input type="color" data-kc="${k}" value="${s.kind_colors[k]}"> ${esc(kname(k))}</label>`).join("")}</div>`,
         kt("kind_colors_hint")) +
@@ -190,6 +188,9 @@ function page(m) {
         "emoji_hint"))) +
       card(t("wip_on_cards"), tipChk("set-wipcards", s.wip_on_cards, t(
         "wip_on_cards_on"), t("wip_on_cards_hint"))),
+    animations: () => card(t("animations"), tipChk("set-anim", s.animations, t(
+        "animations_on"), t("animations_hint"))) +
+      card(t("confetti"), tipChk("set-confetti", s.confetti, t("confetti_on"), t("confetti_hint"))),
     structure: () => card(t("agile"), tipChk("set-agile", s.agile, t(
         "agile_on"), t("agile_hint"))) +
       card(t("project_order"),
@@ -349,12 +350,6 @@ function page(m) {
         theme: e.target.value
       });
     }; // applies at once
-    $("#set-anim").onchange = e => {
-      document.documentElement.dataset.anim = e.target.checked ? "on" : "off";
-      saveSettings({
-        animations: e.target.checked
-      });
-    };
     m.querySelectorAll("[data-kc]").forEach(c => c.onchange = () =>
       saveSettings(cur_ => ({
         kind_colors: {
@@ -367,6 +362,17 @@ function page(m) {
     });
     $("#set-wipcards").onchange = e => saveSettings({
       wip_on_cards: e.target.checked
+    });
+  }
+  if (stab == "animations") {
+    $("#set-anim").onchange = e => {
+      document.documentElement.dataset.anim = e.target.checked ? "on" : "off";
+      saveSettings({
+        animations: e.target.checked
+      });
+    };
+    $("#set-confetti").onchange = e => saveSettings({
+      confetti: e.target.checked
     });
   }
   if (stab == "board") {

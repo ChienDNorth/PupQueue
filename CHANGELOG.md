@@ -1,4 +1,11 @@
 # Changelog
+## v5.7.0
+- Cards show the days left in big on the right ("2 days" big, "left" small under it; "还剩" small, "15天" big), with "Due date:" and the date under it. Close due dates are bright yellow; past ones red, with the date in a lighter red. Finished cards show "Finished!" there instead, and a big green tick in the top right corner.
+- Mark done turns into that green tick at once, while its 7-second countdown runs; click it again to undo.
+- The stopwatch button sits right after the card's title (on the Board it stays beside Mark done, and the priority moves to the chips so the buttons fit beside the title; the chips sit next to the countdown instead of under it).
+- The Log work window has a "Start the stopwatch" button: it times the chosen item from now instead of typing the times.
+- The header (Create, Projects, Queue, Board…) stays at the top while scrolling.
+- Confetti pops over the page when you mark a task or project done, and a small puff when you tick a todo. Turn it off in Settings > Animations, which now has its own section (the Animations switch moved there from Display).
 ## v5.6.1
 - The "done in time" check no longer counts a parent's estimate on top of its children's: the larger one counts. 10 tasks of 10 hours in a 50-hour project count as 100 hours; in a 150-hour project, as 150. Time recorded on anything inside a project is taken off the project's own estimate.
 ## v5.6.0

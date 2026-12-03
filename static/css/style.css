@@ -75,6 +75,9 @@ body {
 }
 
 header {
+  position: sticky; /* the menu stays in reach while scrolling */
+  top: 0;
+  z-index: 15;
   display: flex;
   gap: .5rem;
   align-items: center;
@@ -580,7 +583,7 @@ img.picon {
 }
 
 .c-top .c-title {
-  flex: 1 1 9rem;
+  flex: 1 1 14rem; /* room for the stopwatch button after the title */
   min-width: 0
 }
 
@@ -744,6 +747,7 @@ img.picon {
 }
 
 .c-foot {
+  clear: both; /* below the due date on the right */
   display: flex;
   flex-wrap: wrap;
   gap: .35rem;
@@ -2397,6 +2401,113 @@ button.emo svg {
   opacity: .85
 }
 
+/* a card's days left, big on the right, with the date under it */
+.c-due {
+  float: right;
+  max-width: 50%;
+  margin: .5rem 0 .4rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right
+}
+
+.c-due b {
+  font-size: 2.8rem;
+  line-height: 1.15;
+  font-weight: 800
+}
+
+/* a Board column is too narrow for the facts beside it: only the chips sit next to it */
+.col .c-due {
+  margin: .3rem 0 .2rem .6rem
+}
+
+.col .facts {
+  clear: both
+}
+
+/* on the Board the priority sits with the chips, so Start and Mark done fit beside the title */
+.col .c-top .c-title {
+  flex-basis: 9rem
+}
+
+/* a narrow card breaks the due date between the date and the time, not inside them */
+.c-due .nw {
+  white-space: nowrap
+}
+
+.col .c-due b {
+  font-size: 2rem
+}
+
+/* the words of the countdown ("还剩", "overdue") are small; words after the number get their own line */
+.c-due b i {
+  font-size: .45em;
+  font-style: normal;
+  font-weight: 700
+}
+
+.c-due b i.nl {
+  display: block
+}
+
+.c-due.soon b {
+  color: light-dark(#f2b200, #ffd43b)
+}
+
+.c-due.late small {
+  color: color-mix(in srgb, var(--danger) 65%, var(--card))
+}
+
+.c-due small {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-weight: 400
+}
+
+.c-due.fin b {
+  color: var(--ok-fg);
+  font-style: italic;
+  transform: rotate(-6deg);
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--ok-fg) 25%, transparent)
+}
+
+/* a finished card's big tick, also on Mark done while its countdown runs */
+.ib.mdone[aria-pressed=true] svg {
+  width: 3.2rem;
+  height: 3.2rem
+}
+
+.sealsvg {
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / .25))
+}
+
+.seal svg {
+  display: block;
+  width: 3.2rem;
+  height: 3.2rem
+}
+
+.wgo {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem
+}
+
+.wgo svg {
+  width: var(--ico-l);
+  height: var(--ico-l)
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none
+}
+
 .qlay {
   display: flex;
   gap: 1rem;
@@ -2698,9 +2809,13 @@ body.dragging * {
   height: var(--ico-l)
 }
 
+html {
+  scroll-padding-top: calc(var(--hh, 0px) + .5rem) /* items scrolled to stay clear of the header */
+}
+
 .wbar {
   position: sticky;
-  top: .5rem;
+  top: calc(var(--hh, 0px) + .5rem);
   z-index: 10;
   display: flex;
   align-items: flex-end;
