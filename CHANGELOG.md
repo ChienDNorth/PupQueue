@@ -1,4 +1,6 @@
 # Changelog
+## v5.9.3
+- The search bar works with any language: typing Chinese, Japanese, Korean and other languages that use an input method no longer loses the half-typed word, and the search runs once the word is picked.
 ## v5.9.2
 - The black server window shows a big warning (in English and Chinese) not to close it, since closing it stops PupQueue.
 - Chinese: clearer wording for several labels, hints and messages.

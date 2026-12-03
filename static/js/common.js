@@ -1474,7 +1474,10 @@ function bindSearch() {
   fit();
   fq.onfocus = fq.ontransitionend = fit;
   fq.onblur = () => fq.parentNode.classList.remove("wide");
-  fq.oninput = () => {
+  // a redraw mid-IME (Chinese, Japanese, Korean...) drops the unfinished text, so wait for the typed word
+  fq.oncompositionend = () => fq.oninput();
+  fq.oninput = e => {
+    if (e?.isComposing) return;
     F.q = fq.value.replace(/\n/g, " ");
     const c = fq.selectionStart;
     render();
@@ -1483,6 +1486,7 @@ function bindSearch() {
     n.setSelectionRange(c, c);
   }; // redraw replaces the box, so keep typing in the new one
   fq.onkeydown = e => {
+    if (e.isComposing) return; // Enter/Escape belong to the IME here
     if (e.key == "Enter") e.preventDefault();
     else if (e.key == "Escape" && fq.value) {
       e.preventDefault();
