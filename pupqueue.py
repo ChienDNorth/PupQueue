@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.9.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.9.1", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -70,7 +70,8 @@ DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interle
 ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
 RUNNABLE = {"exe", "com", "bat", "cmd", "msi", "scr", "pif", "cpl", "msc", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "ps1",
-            "lnk", "url", "reg", "jar", "app", "sh", "command"}  # opening these runs a program: a client's file is never launched from a click
+            "lnk", "url", "reg", "jar", "app", "sh", "command", "py", "pyw", "pyz", "pyc", "chm", "msix", "msixbundle", "appx", "appxbundle",
+            "appinstaller", "application", "msp", "mst", "diagcab", "xll", "wsc", "sct", "scf", "ws", "psm1"}  # opening these runs a program: a client's file is never launched from a click
 INLINE_TYPES = {"application/pdf", "text/plain"}  # besides images, audio and video: files the browser may show itself
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
@@ -783,7 +784,7 @@ def gcal_jobs(recs, tasks, words, cal):
             path.insert(0, p["title"])
             p = by.get(p["parent"])
         w = lambda k: words.get(k, k)
-        info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {t['priority']}",
+        info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {w(t['priority'])}",
                                        t["due"] and f"{w('due_short')}: {t['due'][:16].replace('T', ' ')}") if x)]
         info += [f"{w(k)}: {t[k]}" for k in ("type", "client_name", "notes") if t[k]]
         body = {"summary": f"{t['emoji']} {' - '.join(x for x in (t['type'], t['title']) if x)}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
@@ -865,7 +866,15 @@ def google_sync():
                     if e.code not in (404, 410):
                         raise
                     ev = ""  # gone for good (or another account): create it again
-            done[rid] = (cal, ev or google_call("POST", path, token, body)["id"], h)
+            if not ev:
+                ev = "pq" + rid  # our own id (Google allows 0-9 and a-v): if the reply is lost, the retry finds the event instead of making a second one
+                try:
+                    google_call("POST", path, token, {**body, "id": ev})
+                except urllib.error.HTTPError as e:
+                    if e.code != 409:  # 409 = it exists already (created before, or deleted in Google): update it instead
+                        raise
+                    google_call("PATCH", f"{path}/{ev}", token, body)
+            done[rid] = (cal, ev, h)
     except urllib.error.HTTPError as e:
         err, detail = "google_failed", f"HTTP {e.code}: {e.read()[:200].decode(errors='replace')}"
     except (OSError, ValueError, KeyError) as e:  # URLError is an OSError: offline or timed out

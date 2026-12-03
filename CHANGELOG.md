@@ -1,4 +1,9 @@
 # Changelog
+## v5.9.1
+- Files that can run programs are never opened from a click: Python scripts (.py, .pyw...), help files (.chm), app installers (.msix, .appx...) and a few more joined the list.
+- Google Calendar: the priority in an event's description is in your language, like the rest of it.
+- Google Calendar: when the connection drops just as an event is made, the next sync updates that event instead of making a second copy.
+- The "can it be finished in time?" check is quicker with many time records.
 ## v5.9.0
 - New field: Timeline (排期), the month you plan to work on an item; pick a day too if you know it. Set it in the edit window or in the details (Time section). It shows on cards (Queue and Board) and in its own column on the Projects page.
 - Queue > Advanced filters > Timeline: sort soonest first or latest first (items without a timeline go last), quick picks (This month, Next month, Next 3 months, No timeline), and a month grid with how many items each month has. Tick several months; Shift+click ticks every month in between. The Show button says how many items will be left.

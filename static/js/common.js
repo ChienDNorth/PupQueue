@@ -1516,10 +1516,10 @@ function multiMenu(anchor, opts, cur, apply, focus) {
 // spare work hours before each item's due date (below 0 = it won't be done in time); items without a due date (their own or a parent's) aren't checked.
 // Work goes in order of due date, then priority, children before parents. A parent's estimate covers its children: the larger of the two counts
 // (its own estimate minus the time logged on it and everything inside, or what's left of its open children), never both
-function workPlan() {
+function workPlan(now = new Date()) {
   const s = S.settings,
     out = {},
-    now = new Date(),
+    worked = new Map(), // item id -> seconds worked, so each item doesn't go through every record again
     day0 = new Date(now).setHours(0, 0, 0, 0),
     mon = new Date(day0).setDate(new Date(day0).getDate() - (new Date(day0).getDay() + 6) % 7);
   if (!s.plan_check) return out;
@@ -1531,6 +1531,7 @@ function workPlan() {
         b = Math.min(r.end ? +new Date(r.end) : +now, +now);
       week += Math.max(0, b - Math.max(a, mon)) / 36e5;
       today += Math.max(0, b - Math.max(a, day0)) / 36e5;
+      worked.set(r.item, (worked.get(r.item) || 0) + secsOf(r));
     }
   const cap = due => { // work hours from now until due
     let h = 0,
@@ -1555,7 +1556,7 @@ function workPlan() {
   const open = x => x.status != "Completed" && !x.crossed,
     memo = new Map(),
     kidsLeft = x => kidsOf(x.id).filter(open).reduce((a, c) => a + left(c), 0),
-    left = x => memo.get(x.id) ?? memo.set(x.id, Math.max(Math.max(0, (+x.estimate_min || 0) / 60 - spent([x.id, ...allKids(x.id).map(y => y.id)]) / 3600), kidsLeft(x))).get(x.id); // hours still to do in x and everything inside it
+    left = x => memo.get(x.id) ?? memo.set(x.id, Math.max(Math.max(0, (+x.estimate_min || 0) / 60 - [x, ...allKids(x.id)].reduce((a, y) => a + (worked.get(y.id) || 0), 0) / 3600), kidsLeft(x))).get(x.id); // hours still to do in x and everything inside it
   let need = 0;
   T.filter(open).map(x => ({
       x,
@@ -1565,6 +1566,16 @@ function workPlan() {
     .sort((a, b) => a.due.localeCompare(b.due) || pr(a.x.priority) - pr(b.x.priority) || depth(b.x) - depth(a.x))
     .forEach(o => out[o.x.id] = cap(new Date(o.due)) - (need += o.left));
   return out;
+}
+{ // self-check on made-up data: Monday 09:00, 2h already worked on A; project P (10h) holds A (4h, High) and B (4h), all due Wednesday 00:00
+  const keep = [S, T, R],
+    it = (id, parent, estimate_min, priority, due = "") => ({id, parent, estimate_min, priority, due, status: "Ready", crossed: ""});
+  S = {settings: {plan_check: true, work_days: [1, 2, 3, 4, 5], day_hours: 8, week_hours: 40, priorities: ["Critical", "High", "Medium", "Low", "Lowest"]}};
+  T = [it("P", "", 600, "Medium", "2026-12-02T00:00"), it("A", "P", 240, "High"), it("B", "P", 240, "Medium")];
+  R = [{item: "A", start: "2026-11-30T01:00", end: "2026-11-30T03:00", plan: ""}];
+  const o = workPlan(new Date(2026, 10, 30, 9)); // 6h free today, 8h Tuesday = 14h; A needs 2h, B 4h, P's own part 2h (8h left of 10h, the tasks hold 6h)
+  [S, T, R] = keep;
+  console.assert(o.A == 12 && o.B == 8 && o.P == 6, "workPlan", o);
 }
 let planC = null; // worked out once per redraw
 // the due date with the days left; red once passed, yellow when close (Settings > Due dates) or when the work hours don't leave enough time

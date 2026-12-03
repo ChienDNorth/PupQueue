@@ -80,6 +80,8 @@ def test_storage_and_api():
         assert call("POST", "/api/photos/open", {"path": pdf}) == {"ok": True} and opened == [(pq.RECORDS.parent / pdf).resolve()]
         bat = call("POST", "/api/upload", b"x", {"X-Filename": "a.BAT"})["path"]
         assert call("POST", "/api/photos/open", {"path": bat})["error"] == "runnable_file"
+        pyw = call("POST", "/api/upload", b"x", {"X-Filename": "ref.pyw"})["path"]  # runs silently wherever Python is installed
+        assert call("POST", "/api/photos/open", {"path": pyw})["error"] == "runnable_file"
         assert call("POST", "/api/photos/open", {"path": "task_records/active.csv"})["error"] == "not_found"
         assert call("POST", "/api/photos/open", {"path": "task_records/photos/../../pupqueue.py"})["error"] == "not_found"
         assert call("POST", "/api/photos/open", [pdf])["status"] == 400 and len(opened) == 1
@@ -591,14 +593,14 @@ def test_time_records_stopwatch_and_wip():
 
 def test_google_calendar_jobs_and_config():
     _sandbox()
-    words = {"gcal_spent": "Spent", "gcal_planned": "Planned", "kind_task": "Task", "notes": "Notes"}  # a missing word shows its key
+    words = {"gcal_spent": "Spent", "gcal_planned": "Planned", "kind_task": "Task", "notes": "Notes", "High": "Hoch"}  # a missing word shows its key
     p = pq.upsert({"title": "Proj", "kind": "project"})
     t = pq.upsert({"title": "Paint", "kind": "task", "parent": p["id"], "emoji": "🎨", "priority": "High", "due": "2026-03-05T18:00", "notes": "big one"})
     r = pq.save_record({"item": t["id"], "start": "2026-03-01T10:00", "end": "2026-03-01T11:00", "note": "base"})
     pq.timer(t["id"])  # running: not sent until it stops
     (rid, cal, ev, body, h), = pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")
     assert (rid, cal, ev) == (r["id"], "primary", "") and body["summary"] == "🎨 Paint"
-    assert body["description"] == "Spent\nProj\nbase\n\nTask · WIP · priority: High · due_short: 2026-03-05 18:00\nNotes: big one", body["description"]  # the item's basics follow
+    assert body["description"] == "Spent\nProj\nbase\n\nTask · WIP · priority: Hoch · due_short: 2026-03-05 18:00\nNotes: big one", body["description"]  # the item's basics follow
     assert body["start"]["dateTime"].startswith("2026-03-01T10:00:00") and body["start"]["dateTime"][19] in "+-"  # local offset added
     recs = pq.load_records()
     for x in recs:
@@ -665,8 +667,12 @@ def test_google_link_with_a_fake_google():
                               {"summary": "Paint", "start": {"dateTime": "x"}, "end": {"dateTime": "x"}, "extendedProperties": {"private": {"pupqueue": "r1"}}},
                               {"status": "cancelled", "start": {}, "end": {}}]}
         if method == "POST":
-            events[f"ev{len(calls)}"] = body
-            return {"id": f"ev{len(calls)}"}
+            if body["id"] in events:
+                raise urllib.error.HTTPError(url, 409, "duplicate", {}, io.BytesIO(b""))
+            events[body["id"]] = body
+            if fail.pop("reply", None):  # Google made the event, but its answer never arrived
+                raise urllib.error.URLError("timed out")
+            return {"id": body["id"]}
         eid = url.rsplit("/", 1)[1]
         if method == "PATCH":
             events[eid] = body
@@ -704,6 +710,13 @@ def test_google_link_with_a_fake_google():
         g = pq.gload(); g["expires"] = 0; pq.gsave(g)
         pq.google_sync()
         assert list(events) == [eid] and "\nlines\n\n" in events[eid]["description"] and calls[-1][0] == "PATCH" and calls[-1][2] == "A2"
+        # an answer lost on the way: the next sync updates the event it made instead of making a second one
+        fail["reply"] = 1
+        r2 = pq.save_record({"item": t["id"], "start": "2026-03-01T12:00", "end": "2026-03-01T13:00"})
+        pq.google_sync()
+        assert pq.google_status()["error"] == "google_offline" and len(events) == 2
+        pq.google_sync()
+        assert len(events) == 2 and calls[-1][0] == "PATCH" and [r["gcal_id"] for r in pq.load_records()] == [eid, "pq" + r2["id"]]
         # deleting the record deletes the event
         pq.drop_records(lambda x: True)
         pq.google_sync()
