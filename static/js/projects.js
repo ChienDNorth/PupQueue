@@ -4,8 +4,7 @@ function page(m) {
   const hit = x => findTask(F.q, x) && (PF.status == "all" || (PF.status ==
       "open" ? x.status != "Completed" : x.status == PF.status)) && (PF.prio ==
       "all" || x.priority == PF.prio) &&
-    (PF.type == "all" || x.type == PF.type) && (PF.paid == "any" || !!x.paid ==
-      (PF.paid == "yes"));
+    (PF.type == "all" || x.type == PF.type) && (PF.paid == "any" || payState(x) == PF.paid);
   const fon = F.q.trim() || JSON.stringify(PF) != JSON.stringify(PF0),
     hits = T.filter(hit),
     shown = new Set();
@@ -33,7 +32,7 @@ function page(m) {
       <div class="pt">${kids.length&&fon?`<span class="chev open" aria-hidden="true">›</span>`:kids.length?`<button class="chev ${open?"open":""}" data-tog="${x.id}" aria-expanded="${open}" title="${t("toggle_children")}" aria-label="${t("toggle_children")}">›</button>`:`<span class="chev"></span>`}${kicon(x.kind)}${emo(x,1)}<span class="pn" title="${esc(fullTitle(x))}">${esc(x.title)}</span>${x.type?`<span class="kd">${esc(x.type)}</span>`:""}${snoozed(x)?"💤":""}</div>
       <div><span class="st" data-s="${x.status}">${t(x.status)}</span>${x.status=="Completed"&&x.completed_at?`<small class="dim fd" title="${t("finished_at")}: ${esc(fmtDT(x.completed_at))}">${esc(new Date(x.completed_at).toLocaleDateString(loc(),{month:"short",day:"numeric"}))}</small>`:""}</div>
       <div class="pp">${pbars(x.priority)}<small>${esc(x.priority)}</small></div><div class="pgc">${prog(x)}</div><div>${due(x)}</div><div>${esc(x.estimate)}</div>
-      <div>${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}</div><div class="acts-r">${watchBtn(x)}${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`;
+      <div>${x.price?payChip(x):""}</div><div class="acts-r">${watchBtn(x)}${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`;
   };
   const loose = looseItems().filter(x => !fon || shown.has(x.id)),
     tops = T.filter(x => x.kind == "project" && (!fon || shown.has(x.id)));
@@ -44,7 +43,7 @@ function page(m) {
     ${sl("pfs",[["all",t("status")+": "+t("all")],["open",t("status_open")],...S.statuses.map(s=>[s,t(s)])],PF.status)}
     ${sl("pfp",[["all",t("priority")+": "+t("all")],...S.settings.priorities.map(p=>[p,t("only")+" "+p])],PF.prio)}
     ${sl("pft",[["all",t("type")+": "+t("all")],...S.settings.types.map(x=>[x,x])],PF.type)}
-    ${sl("pfd",[["any",t("paid")+" "+t("any")],["yes",t("yes")],["no",t("no")]],PF.paid)}
+    ${sl("pfd",[["any",t("paid")+" "+t("any")],["yes",t("yes")],["partial",t("partial")],["no",t("no")]],PF.paid)}
     ${fon?`<button id="pfx">${t("clear")}</button><span class="sp"></span><span class="count">${hits.length} ${t("tasks_word")}</span>`:""}</div>
     <div class="ptab"><div class="pr hd"><div>${t("title")}</div><div>${t("status")}</div><div>${t("priority")}</div><div>${t("progress")}</div><div>${t("due_short")}</div><div>${t("estimate_short")}</div><div>${t("paid")}</div><div></div></div>
     ${ord(tops).map(x=>row(x,0)).join("")}<div class="psec ${loose.length?"":"empty"}">${esc(kt("no_parent"))}</div>${loose.length?`${ord(loose).map(x=>row(x,0)).join("")}`:""}
