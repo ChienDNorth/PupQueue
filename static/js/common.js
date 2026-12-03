@@ -165,9 +165,18 @@ const photosOf = (x, k = "photos") => x[k] ? x[k].split(";").filter(Boolean) : [
 const purl = p => "/" + p.replace(/^task_records\//, "").split("/").map(
   encodeURIComponent).join(
 "/"); // CSV address -> URL; names follow the task title: may hold spaces, # or non-ASCII
-// a picture the browser can show, else a tile with the file's extension (pdf, txt, ...)
-const pview = p => /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(p) ? `<img src="${purl(p)}" alt="">` :
-  `<span class="fileth" title="${esc(p.split("/").pop())}">${esc(p.split("/").pop().includes(".")?p.split(".").pop():"file")}</span>`;
+// a picture the browser can show, else a tile with the file's kind (pdf, txt, ...) and name
+const isPic = p => /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(p);
+const pview = p => { const n = p.split("/").pop();
+  return isPic(p) ? `<img src="${purl(p)}" alt="">` :
+    `<span class="fileth" title="${esc(n)}"><b>${esc(n.includes(".")?n.split(".").pop():"file")}</b><small>${esc(n)}</small></span>`; };
+// a file that isn't a picture opens in the computer's own app (Word, Acrobat, ...) instead of downloading
+document.addEventListener("click", e => {
+  const a = e.target.closest?.("[data-open]");
+  if (!a) return;
+  e.preventDefault();
+  api("POST", "/api/photos/open", {path: a.dataset.open}).catch(err => flash(err.message, 1));
+});
 const accept = () => S.settings.upload_formats.map(f => "." + f).join(","); // "" = any file
 const dropUpload = p => api("DELETE", "/api/photos/" + encodeURIComponent(p
   .split("/").pop())).catch(() => {}); // an upload no task references yet
@@ -1702,11 +1711,12 @@ function confetti(x, y) {
     W = c.width = innerWidth,
     H = c.height = innerHeight,
     small = x !== undefined,
+    z = {small: .5, medium: 1, big: 1.8}[S.settings.confetti_size] || 1, // the size setting: more bits, larger, flying higher
     COL = ["#ff5c8a", "#ffc93c", "#2bb3f3", "#22a06b", "#8a5cf6", "#ff8a3d"],
-    bits = [...Array(small ? 36 : 180)].map((_, i) => {
+    bits = [...Array(Math.round((small ? 36 : 180) * z))].map((_, i) => {
       const side = i % 2 ? 1 : -1, // poppers: odd bits from the left corner, even from the right
         a = small ? Math.random() * Math.PI * 2 : .2 + Math.random() * .5, // popper: angle from straight up, towards the middle
-        v = small ? 2 + Math.random() * 4 : (.025 + Math.random() * .02) * H;
+        v = (small ? 2 + Math.random() * 4 : (.025 + Math.random() * .02) * H) * Math.sqrt(z);
       return {
         x: small ? x : side > 0 ? 0 : W,
         y: small ? y : H,
@@ -1714,8 +1724,8 @@ function confetti(x, y) {
         vy: small ? Math.sin(a) * v - 2 : -Math.cos(a) * v,
         r: Math.random() * 6,
         vr: Math.random() * .3 - .15,
-        w: small ? 5 : 8,
-        h: small ? 3 : 5,
+        w: (small ? 5 : 8) * Math.sqrt(z),
+        h: (small ? 3 : 5) * Math.sqrt(z),
         c: COL[i % COL.length]
       };
     });
@@ -1802,7 +1812,7 @@ function detail() {
   <div class="dsec"><h3>${t("sec_time")}</h3><dl class="bi">${timeRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button></dd>`).join("")}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}<dt>${t("time_spent")}</dt><dd class="ir"><span>${esc(spentTxt(x,1))}</span>${logBtn(x)}</dd>${sessions(x)}</dl></div>
   <div class="dsec"><h3>${t("sec_client")}</h3><dl>${row("client_name",esc(x.client_name))}${row("client_email",x.client_email&&`<a href="mailto:${esc(x.client_email)}">${esc(x.client_email)}</a>`)}
     ${row("socials",soc)}${row("notes",x.notes&&`<div class="pre">${esc(x.notes)}</div>`)}</dl></div>
-  ${["photos","wip_photos"].map(k=>photosOf(x,k).length||k=="wip_photos"?`<div class="dsec"><h3>${t(k)}${k=="wip_photos"?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k=="wip_photos"?'id="wipz"':""}>${photosOf(x,k).map(p=>`<a href="${purl(p)}" target="_blank">${pview(p)}</a>`).join("")}${k=="wip_photos"?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`:"").join("")}
+  ${["photos","wip_photos"].map(k=>photosOf(x,k).length||k=="wip_photos"?`<div class="dsec"><h3>${t(k)}${k=="wip_photos"?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k=="wip_photos"?'id="wipz"':""}>${photosOf(x,k).map(p=>`<a href="${purl(p)}" target="_blank" ${isPic(p)?"":`data-open="${esc(p)}"`}>${pview(p)}</a>`).join("")}${k=="wip_photos"?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`:"").join("")}
   <div class="dsec"><dl>${row("created",esc(fmtDT(x.created)))}${x.status=="Completed"?row("finished_at",esc(fmtDT(x.completed_at))):""}</dl>
   <div class="acts">${doneBtn(x,1)}<button class="sm primary" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div></div>`;
   dropZone($("#wipz", d), async fs => { // WIP images save at once: they are added while working, not when creating

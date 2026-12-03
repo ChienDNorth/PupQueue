@@ -1,4 +1,9 @@
 # Changelog
+## v5.8.0
+- Dragging a task or project to Completed on the Board pops the confetti too (a small puff for a todo, where it was dropped).
+- Settings > Animations > Confetti has a Size: Small, Medium (as before) or Big. Bigger means more bits, larger ones, flying higher.
+## v5.7.1
+- Reference and WIP files that aren't pictures (pdf, txt, docx...) show a tile with their kind and file name. Clicking one in the details opens it in the computer's own app instead of downloading it. Files that can run programs (exe, bat...) are not opened this way.
 ## v5.7.0
 - Cards show the days left in big on the right ("2 days" big, "left" small under it; "还剩" small, "15天" big), with "Due date:" and the date under it. Close due dates are bright yellow; past ones red, with the date in a lighter red. Finished cards show "Finished!" there instead, and a big green tick in the top right corner.
 - Mark done turns into that green tick at once, while its 7-second countdown runs; click it again to undo.

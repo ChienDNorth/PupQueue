@@ -1,11 +1,11 @@
 """PupQueue - commission queue tracker. Stdlib only. Run: python pupqueue.py [port]"""
-import base64, csv, hashlib, json, math, mimetypes, re, secrets, shutil, sys, threading, time, urllib.error, urllib.request, uuid, webbrowser
+import base64, csv, hashlib, json, math, mimetypes, os, re, secrets, shutil, subprocess, sys, threading, time, urllib.error, urllib.request, uuid, webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.7.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.8.0", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -36,6 +36,7 @@ DEFAULT_SETTINGS = {
     "paid_ready": False,  # a task that is (or becomes) paid goes from Waitlist to Ready
     "animations": True,  # off = the page shows no animations (the Mark done countdown bar still runs)
     "confetti": True,  # confetti over the page on Mark done
+    "confetti_size": "medium",  # small, medium or big: how many bits, how large and how high they fly
     "payment_methods": ["Wechat", "Alipay", "Paypal", "Stripe", "Zelle", "Venmo", "Vgen"],
     "payment_icons": {},  # method -> small image as a data URL; a method without one shows a letter badge
     "agile": False,  # on = projects, tasks and todos are called initiatives, epics and stories
@@ -68,6 +69,8 @@ TAB_GONE_S, EMPTY_GRACE_S = 180, 10  # a background tab may ping only once a min
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
 ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
+RUNNABLE = {"exe", "com", "bat", "cmd", "msi", "scr", "pif", "cpl", "msc", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "ps1",
+            "lnk", "url", "reg", "jar", "app", "sh", "command"}  # opening these runs a program: a client's file is never launched from a click
 INLINE_TYPES = {"application/pdf", "text/plain"}  # besides images, audio and video: files the browser may show itself
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
@@ -138,6 +141,14 @@ def norm_photo(rel):
 
 def photo_list(t, keys=PHOTO_KEYS):
     return [norm_photo(p) for k in keys for p in (t[k] if t else "").split(";") if p]
+
+
+def open_file(f):
+    """Open a file in the computer's own app for its kind, as a double-click would."""
+    if sys.platform == "win32":
+        os.startfile(f)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(f)])
 
 
 def photo_file(rel):
@@ -277,6 +288,7 @@ def clean_settings(s):
     need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]{1,10}", x.strip().lstrip(".").lower()) for x in v), "invalid_formats")
     out["upload_formats"] = list(dict.fromkeys(x.strip().lstrip(".").lower() for x in v))
     need(type(out["wip_on_cards"]) is bool and type(out["confetti"]) is bool, "invalid_bool")
+    need(out["confetti_size"] in ("small", "medium", "big"), "invalid_confetti_size")
     num = lambda v, lo, hi: type(v) in (int, float) and lo <= v <= hi and math.isfinite(v)
     v = out["work_days"]
     need(type(out["plan_check"]) is bool and out["plan_warn"] in ("late", "risk") and type(out["due_warn_days"]) is int and 0 <= out["due_warn_days"] <= 365
@@ -1061,6 +1073,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"cleared": clear_completed()})
             elif self.path == "/api/photos/clear-finished":
                 self._send(200, clear_finished_photos())
+            elif self.path == "/api/photos/open":
+                f = photo_file(json.loads(self._body())["path"])
+                if not f:
+                    raise ValueError("not_found")
+                if f.suffix.lstrip(".").lower() in RUNNABLE:
+                    raise ValueError("runnable_file")
+                try:
+                    open_file(f)
+                except OSError:  # no app for this kind of file
+                    raise ValueError("open_failed")
+                self._send(200, {"ok": True})
             elif self.path == "/api/upload":
                 # the browser sends the name percent-encoded: HTTP headers can't carry raw non-ASCII (e.g. Chinese) names
                 ext = Path(unquote(self.headers.get("X-Filename", ""))).suffix.lstrip(".").lower()

@@ -204,6 +204,7 @@
   "wip_photos": "WIP images",
   "info_wip_photos": "Progress pictures of your work. Click the tile or drag files onto it; they save at once. They only show in the details, unless you turn them on for cards. You choose which file formats can be added (any by default).",
   "err_unsupported_format": "That file format isn't allowed. You can change the allowed formats in Settings › Data.",
+  "err_not_found": "That file is no longer there.", "err_runnable_file": "This kind of file can run programs, so PupQueue won't open it. You'll find it in the task_records/photos folder.", "err_open_failed": "No app on this computer opens this kind of file.",
   "err_invalid_formats": "A file format is letters and digits only, like png or pdf.",
   "upload_formats": "Allowed file formats",
   "upload_formats_hint": "Formats that can be added to reference and WIP images, like png, pdf or txt. Leave empty to allow any file.",
@@ -235,7 +236,8 @@
   "cat_animations": "Animations",
   "confetti": "Confetti",
   "confetti_on": "Confetti on Mark done",
-  "confetti_hint": "Paper confetti pops over the page when you mark a task or project done, and a small puff when you tick a todo.",
+  "confetti_hint": "Paper confetti pops over the page when you mark a task or project done or drag it to Completed on the Board, and a small puff when you tick a todo.",
+  "confetti_size": "Size", "confetti_small": "Small", "confetti_medium": "Medium", "confetti_big": "Big", "err_invalid_confetti_size": "Pick one of the listed confetti sizes.",
   "finished_big": "Finished!",
   "due_date_label": "Due date:"
 }

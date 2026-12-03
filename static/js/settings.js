@@ -190,7 +190,8 @@ function page(m) {
         "wip_on_cards_on"), t("wip_on_cards_hint"))),
     animations: () => card(t("animations"), tipChk("set-anim", s.animations, t(
         "animations_on"), t("animations_hint"))) +
-      card(t("confetti"), tipChk("set-confetti", s.confetti, t("confetti_on"), t("confetti_hint"))),
+      card(t("confetti"), tipChk("set-confetti", s.confetti, t("confetti_on"), t("confetti_hint")) +
+        `<label class="chk">${t("confetti_size")} <select id="set-csize">${["small","medium","big"].map(v=>opt(v,t("confetti_"+v),s.confetti_size)).join("")}</select></label>`),
     structure: () => card(t("agile"), tipChk("set-agile", s.agile, t(
         "agile_on"), t("agile_hint"))) +
       card(t("project_order"),
@@ -373,6 +374,9 @@ function page(m) {
     };
     $("#set-confetti").onchange = e => saveSettings({
       confetti: e.target.checked
+    });
+    $("#set-csize").onchange = e => saveSettings({
+      confetti_size: e.target.value
     });
   }
   if (stab == "board") {

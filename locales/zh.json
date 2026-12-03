@@ -2,8 +2,8 @@
   "name": "中文",
   "app": "翼犬稿单",
   "intl": "zh-CN", "week_start": 1, "hour12": false, "am": "上午", "pm": "下午", "default_currency": "CNY",
-  "queue": "队列", "board": "看板", "settings": "设置",
-  "edit": "编辑", "delete": "删除", "snooze": "推迟", "cancel_snooze": "取消推迟", "snooze_for": "推迟", "snooze_custom": "自定义", "snooze_ok": "推迟",
+  "queue": "全部排单", "board": "工作版", "settings": "设置",
+  "edit": "编辑", "delete": "删除", "snooze": "推迟本任务", "cancel_snooze": "取消推迟", "snooze_for": "推迟", "snooze_custom": "自定义", "snooze_ok": "推迟",
   "snooze_1h": "1 小时", "snooze_2h": "2 小时", "snooze_1d": "1 天", "snooze_2d": "2 天", "snooze_7d": "7 天",
   "unit_min": "分钟", "unit_h": "小时", "unit_d": "天", "tasks_word": "项", "estimate_short": "预计", "due_short": "截止",
   "cat_display": "显示", "cat_board": "看板", "cat_newtask": "新任务", "cat_fields": "任务信息", "cat_payments": "付款", "cat_data": "数据", "cat_file": "设置文件", "saved": "已保存",
@@ -204,6 +204,7 @@
   "wip_photos": "过程图",
   "info_wip_photos": "作品的过程图。点击方框或把文件拖进来，会立即保存。默认只在详情里显示，可以设置为在卡片上也显示。可以设置允许哪些文件格式（默认不限）。",
   "err_unsupported_format": "不允许这种文件格式。可以在 设置 › 数据 里修改允许的格式。",
+  "err_not_found": "这个文件已经不在了。", "err_runnable_file": "这种文件可以运行程序，所以 PupQueue 不会打开它。可以在 task_records/photos 文件夹里找到它。", "err_open_failed": "这台电脑上没有能打开这种文件的应用。",
   "err_invalid_formats": "文件格式只能包含字母和数字，例如 png 或 pdf。",
   "upload_formats": "允许的文件格式",
   "upload_formats_hint": "参考图和过程图可以添加的格式，例如 png、pdf 或 txt。留空则允许任何文件。",
@@ -235,7 +236,8 @@
   "cat_animations": "动画",
   "confetti": "彩纸",
   "confetti_on": "标记完成时撒彩纸",
-  "confetti_hint": "标记任务或项目完成时，页面上会喷出彩纸；勾选待办时是一小撮。",
+  "confetti_hint": "标记任务或项目完成、或在看板上把它拖到“已完成”时，页面上会喷出彩纸；勾选待办时是一小撮。",
+  "confetti_size": "大小", "confetti_small": "小", "confetti_medium": "中", "confetti_big": "大", "err_invalid_confetti_size": "请从列出的彩纸大小中选择。",
   "finished_big": "已完成!",
   "due_date_label": "截止日期："
 }

@@ -73,6 +73,18 @@ def test_storage_and_api():
     pdf = call("POST", "/api/upload", b"%PDF", {"X-Filename": "ref.pdf"})["path"]
     with urllib.request.urlopen(base + "/" + pdf.removeprefix("task_records/")) as r:
         assert r.headers["Content-Type"] == "application/pdf"
+    # a file opens in the computer's own app; never a program, nor anything outside the photos folder
+    opened, real_open = [], pq.open_file
+    pq.open_file = opened.append
+    try:
+        assert call("POST", "/api/photos/open", {"path": pdf}) == {"ok": True} and opened == [(pq.RECORDS.parent / pdf).resolve()]
+        bat = call("POST", "/api/upload", b"x", {"X-Filename": "a.BAT"})["path"]
+        assert call("POST", "/api/photos/open", {"path": bat})["error"] == "runnable_file"
+        assert call("POST", "/api/photos/open", {"path": "task_records/active.csv"})["error"] == "not_found"
+        assert call("POST", "/api/photos/open", {"path": "task_records/photos/../../pupqueue.py"})["error"] == "not_found"
+        assert call("POST", "/api/photos/open", [pdf])["status"] == 400 and len(opened) == 1
+    finally:
+        pq.open_file = real_open
     # a list of formats in Settings limits uploads to those (written any way: ".PDF" counts as "pdf")
     assert call("POST", "/api/settings", {"upload_formats": [".PNG", " pdf", "png"]})["upload_formats"] == ["png", "pdf"]
     assert call("POST", "/api/upload", b"x", {"X-Filename": "a.txt"})["error"] == "unsupported_format"
@@ -377,6 +389,9 @@ def test_start_status_payment_and_completed_time():
     assert pq.load_settings()["confetti"] is True
     try: pq.save_settings({**pq.load_settings(), "confetti": 1}); assert False
     except ValueError as e: assert str(e) == "invalid_bool"
+    assert pq.load_settings()["confetti_size"] == "medium"
+    try: pq.save_settings({**pq.load_settings(), "confetti_size": "huge"}); assert False
+    except ValueError as e: assert str(e) == "invalid_confetti_size"
     # payment method is kept only while paid
     t = pq.upsert({"title": "pay", "paid": True, "payment_method": " Paypal "})
     assert t["payment_method"] == "Paypal"

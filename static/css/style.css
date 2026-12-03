@@ -706,8 +706,23 @@ img.picon {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600;
-  text-transform: uppercase;
+  flex-direction: column;
+  gap: .2rem;
+  padding: .3rem;
   overflow: hidden
+}
+
+.fileth b {
+  text-transform: uppercase
+}
+
+.fileth small {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
 }
 
 .c-thumbs .fileth {

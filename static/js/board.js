@@ -24,10 +24,13 @@ function board(m) {
     c.ondrop = async e => {
       e.preventDefault();
       if (drag) {
+        const x = T.find(y => y.id == drag);
         await api("POST", "/api/tasks", {
           id: drag,
           status: c.dataset.s
         });
+        if (c.dataset.s == "Completed" && x && x.status != "Completed") // same as Mark done: a puff for a todo, poppers for the rest
+          x.kind == "todo" ? confetti(e.clientX, e.clientY) : confetti();
         load();
       }
     };
