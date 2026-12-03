@@ -1475,7 +1475,8 @@ function bindSearch() {
   fq.onfocus = fq.ontransitionend = fit;
   fq.onblur = () => fq.parentNode.classList.remove("wide");
   // a redraw mid-IME (Chinese, Japanese, Korean...) drops the unfinished text, so wait for the typed word
-  fq.oncompositionend = () => fq.oninput();
+  // no oncompositionend property exists, so it needs addEventListener; the box is new each redraw, so no doubles
+  fq.addEventListener("compositionend", () => fq.oninput());
   fq.oninput = e => {
     if (e?.isComposing) return;
     F.q = fq.value.replace(/\n/g, " ");
