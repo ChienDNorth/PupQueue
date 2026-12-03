@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.9.1", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.9.2", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -1152,5 +1152,23 @@ if __name__ == "__main__":
     threading.Thread(target=google_loop, daemon=True).start()
     threading.Thread(target=watch_tabs, args=(srv,), daemon=True).start()
     print(f"PupQueue v{VERSION} running at http://127.0.0.1:{port}  (stops when its pages are closed, or Ctrl+C)")
+    # A redirected stdout on a non-Chinese code page can't encode the Chinese line; never crash startup on it.
+    sys.stdout.reconfigure(errors="replace")
+    print(r"""
+                         _.-'''''''-._
+     =========         .'      _      '.         =========
+  =============       /       | |       \       =============
+     ==========      |        | |        |      ==========
+                     |        |_|        |
+  =============       \        _        /       =============
+     =========         '.     (_)     .'         =========
+                         '-._______.-'
+""")
+    print("!" * 64
+          + "\n!!  WARNING: DO NOT CLOSE THIS WINDOW.\n"
+          "!!  Closing it shuts down the PupQueue server and the program stops working.\n"
+          "!!  警告：请勿关闭此窗口！\n"
+          "!!  关闭此窗口会自动关闭 PupQueue 服务器，程序将无法使用。\n"
+          + "!" * 64 + "\n", flush=True)
     webbrowser.open(f"http://127.0.0.1:{port}")
     srv.serve_forever()
