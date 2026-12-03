@@ -1,4 +1,6 @@
 # Changelog
+## v5.6.1
+- The "done in time" check no longer counts a parent's estimate on top of its children's: the larger one counts. 10 tasks of 10 hours in a 50-hour project count as 100 hours; in a 150-hour project, as 150. Time recorded on anything inside a project is taken off the project's own estimate.
 ## v5.6.0
 - Due dates show how many days are left ("3 days left", "due today", "2 days overdue") on cards, in the details and on the Projects page.
 - A due date that has passed is red. One that is close turns yellow: 7 days or fewer by default, changed or turned off in Settings > Due dates.

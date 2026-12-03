@@ -1490,7 +1490,8 @@ function multiMenu(anchor, opts, cur, apply, focus) {
 }
 /* ---------- due dates: days left, and whether the work fits the work hours before them ---------- */
 // spare work hours before each item's due date (below 0 = it won't be done in time); items without a due date (their own or a parent's) aren't checked.
-// Work goes in order of due date, then priority, children before parents; what's left of an item is its estimate minus the time already logged on it
+// Work goes in order of due date, then priority, children before parents. A parent's estimate covers its children: the larger of the two counts
+// (its own estimate minus the time logged on it and everything inside, or what's left of its open children), never both
 function workPlan() {
   const s = S.settings,
     out = {},
@@ -1527,11 +1528,15 @@ function workPlan() {
   const up = x => T.find(y => y.id == x.parent),
     dueOf = x => x ? x.due || dueOf(up(x)) : "",
     depth = x => up(x) ? 1 + depth(up(x)) : 0;
+  const open = x => x.status != "Completed" && !x.crossed,
+    memo = new Map(),
+    kidsLeft = x => kidsOf(x.id).filter(open).reduce((a, c) => a + left(c), 0),
+    left = x => memo.get(x.id) ?? memo.set(x.id, Math.max(Math.max(0, (+x.estimate_min || 0) / 60 - spent([x.id, ...allKids(x.id).map(y => y.id)]) / 3600), kidsLeft(x))).get(x.id); // hours still to do in x and everything inside it
   let need = 0;
-  T.filter(x => x.status != "Completed" && !x.crossed).map(x => ({
+  T.filter(open).map(x => ({
       x,
       due: dueOf(x),
-      left: Math.max(0, (+x.estimate_min || 0) / 60 - spent([x.id]) / 3600)
+      left: left(x) - kidsLeft(x) // only the part the children don't already count
     })).filter(o => o.due)
     .sort((a, b) => a.due.localeCompare(b.due) || pr(a.x.priority) - pr(b.x.priority) || depth(b.x) - depth(a.x))
     .forEach(o => out[o.x.id] = cap(new Date(o.due)) - (need += o.left));
