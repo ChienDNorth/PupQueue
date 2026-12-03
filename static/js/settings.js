@@ -187,7 +187,9 @@ function page(m) {
         `<div id="set-kcol">${KINDS.map(k=>`<label class="chk">${kicon(k)} <input type="color" data-kc="${k}" value="${s.kind_colors[k]}"> ${esc(kname(k))}</label>`).join("")}</div>`,
         kt("kind_colors_hint")) +
       card(t("emoji"), tipChk("set-emoji", s.emoji, t("emoji_on"), t(
-        "emoji_hint"))),
+        "emoji_hint"))) +
+      card(t("wip_on_cards"), tipChk("set-wipcards", s.wip_on_cards, t(
+        "wip_on_cards_on"), t("wip_on_cards_hint"))),
     structure: () => card(t("agile"), tipChk("set-agile", s.agile, t(
         "agile_on"), t("agile_hint"))) +
       card(t("project_order"),
@@ -236,7 +238,9 @@ function page(m) {
     shortcuts: () => card(t("cat_shortcuts"),
       `<dl class="keys">${Object.entries(s.shortcuts).map(([k,v])=>`<dt><button type="button" class="kbd" id="sc-${k}" data-sc="${k}">${esc(keyName(v))}</button></dt><dd>${kt("sc_"+k)}</dd>`).join("")}</dl><p class="note">${t("sc_hint")}</p>`
       ),
-    data: () => card(t("finished_photos"),
+    data: () => card(t("upload_formats"), `<div class="tags" id="set-formats"></div>`,
+        t("upload_formats_hint")) +
+      card(t("finished_photos"),
         `<div class="fp" id="set-fp"><span>${fp.count} ${t("files")} · ${fmtBytes(fp.bytes)}</span><button class="sm danger" id="fpclear" ${fp.count?"":"disabled"}>${t("clear_finished")}</button></div>`
         ) +
       card(t("cat_file"),
@@ -352,6 +356,9 @@ function page(m) {
       })).then(render));
     $("#set-emoji").onchange = e => saveSettings({
       emoji: e.target.checked
+    });
+    $("#set-wipcards").onchange = e => saveSettings({
+      wip_on_cards: e.target.checked
     });
   }
   if (stab == "board") {
@@ -590,6 +597,12 @@ function page(m) {
     }
   };
   if (stab == "data") {
+    tagEditor($("#set-formats"), {
+      items: s.upload_formats,
+      save: v => saveSettings({
+        upload_formats: v
+      }).then(render) // shows them as saved: ".PDF" becomes pdf
+    });
     $("#fview").onclick = async () => {
       const pre = $("#fpre"),
         show = pre.classList.contains("hide");
