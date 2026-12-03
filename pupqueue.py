@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.5.3", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.6.0", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -47,6 +47,13 @@ DEFAULT_SETTINGS = {
     "records_to_wip": True,  # time recorded on a Waitlist or Ready item moves it to WIP
     "upload_formats": [],  # file extensions allowed for reference and WIP images; [] = any file
     "wip_on_cards": False,  # WIP images show in the details only, unless this puts them on the cards too
+    "due_warn_days": 7,  # a due date this many days away or closer turns yellow; 0 = off
+    "plan_check": True,  # check estimates against the work hours below: a due date that can't be met turns yellow
+    "work_days": [1, 2, 3, 4, 5],  # days of the week worked, 0 = Sunday (as JavaScript counts them)
+    "day_hours": 8,  # most hours worked in a day
+    "week_hours": 40,  # most hours worked in a week (Monday to Sunday)
+    "plan_warn": "risk",  # "late" = warn only when it can't be finished in time; "risk" = also when less than risk_hours are spare
+    "risk_hours": 4,
 }
 TIME_FIELDS = ["id", "item", "start", "end", "plan", "note", "remind", "gcal_id", "gcal_hash"]  # end "" = the stopwatch runs; plan "1" = planned, not worked yet; remind = minutes before, "off" or "" (Google's default)
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
@@ -269,6 +276,12 @@ def clean_settings(s):
     need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]{1,10}", x.strip().lstrip(".").lower()) for x in v), "invalid_formats")
     out["upload_formats"] = list(dict.fromkeys(x.strip().lstrip(".").lower() for x in v))
     need(type(out["wip_on_cards"]) is bool, "invalid_bool")
+    num = lambda v, lo, hi: type(v) in (int, float) and lo <= v <= hi and math.isfinite(v)
+    v = out["work_days"]
+    need(type(out["plan_check"]) is bool and out["plan_warn"] in ("late", "risk") and type(out["due_warn_days"]) is int and 0 <= out["due_warn_days"] <= 365
+         and isinstance(v, list) and all(type(d) is int and 0 <= d <= 6 for d in v) and num(out["risk_hours"], 0, 1000)
+         and num(out["day_hours"], 0.1, 24) and num(out["week_hours"], 0.1, 168), "invalid_due_settings")
+    out["work_days"] = sorted(set(v))
     return out
 
 

@@ -375,6 +375,12 @@ const setItems = () => [
   ["payments", "tg-pay", "payment_methods_label"], ...Object.keys(S.settings
     .shortcuts).map(k => ["shortcuts", "sc-" + k, "sc_" + k]),
   ["display", "set-wipcards", "wip_on_cards"],
+  ["due", "set-duewarn", "due_warn_days"],
+  ["due", "set-plan", "plan_check"],
+  ["due", "set-wdays", "work_days"],
+  ["due", "set-dayh", "day_hours"],
+  ["due", "set-weekh", "week_hours"],
+  ["due", "set-planwarn", "plan_warn"],
   ["data", "set-formats", "upload_formats"],
   ["data", "set-fp", "finished_photos"],
   ["data", "set-fpath", "cat_file"]
@@ -997,7 +1003,7 @@ function card(x, board) {
     ["price", x.price && `${esc(x.price)} ${esc(cur(x))}`],
     ["estimate_short", esc(x.estimate)],
     ["time_spent", esc(spentTxt(x))],
-    ["due_short", x.due && esc(fmtDT(x.due)), 1], // 1 = a long date: a row of its own
+    ["due_short", dueInfo(x), 1], // 1 = a long date: a row of its own
     ["finished_at", x.status == "Completed" && esc(fmtDT(x.completed_at)), 1]
   ].filter(f => f[1]);
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
@@ -1014,6 +1020,7 @@ function card(x, board) {
 
 function render() {
   closeMenu();
+  planC = null;
   chrome();
   watchBar();
   const m = $("#main");
@@ -1481,6 +1488,76 @@ function multiMenu(anchor, opts, cur, apply, focus) {
     multiMenu($("#" + anchor.id), opts, next, apply, v);
   };
 }
+/* ---------- due dates: days left, and whether the work fits the work hours before them ---------- */
+// spare work hours before each item's due date (below 0 = it won't be done in time); items without a due date (their own or a parent's) aren't checked.
+// Work goes in order of due date, then priority, children before parents; what's left of an item is its estimate minus the time already logged on it
+function workPlan() {
+  const s = S.settings,
+    out = {},
+    now = new Date(),
+    day0 = new Date(now).setHours(0, 0, 0, 0),
+    mon = new Date(day0).setDate(new Date(day0).getDate() - (new Date(day0).getDay() + 6) % 7);
+  if (!s.plan_check) return out;
+  let today = 0,
+    week = 0; // hours already worked
+  for (const r of R)
+    if (!r.plan) {
+      const a = +new Date(r.start),
+        b = Math.min(r.end ? +new Date(r.end) : +now, +now);
+      week += Math.max(0, b - Math.max(a, mon)) / 36e5;
+      today += Math.max(0, b - Math.max(a, day0)) / 36e5;
+    }
+  const cap = due => { // work hours from now until due
+    let h = 0,
+      wk = s.week_hours - week,
+      d = new Date(day0);
+    for (let i = 0; d < due && i < 3700; i++) { // Limitation: looks about 10 years ahead at most, enough for any real due date
+      if (i && d.getDay() == 1) wk = s.week_hours;
+      const next = new Date(d);
+      next.setDate(d.getDate() + 1);
+      if (s.work_days.includes(d.getDay())) {
+        const take = Math.max(0, Math.min((Math.min(next, due) - Math.max(d, now)) / 36e5, i ? s.day_hours : s.day_hours - today, wk));
+        h += take;
+        wk -= take;
+      }
+      d = next;
+    }
+    return h;
+  };
+  const up = x => T.find(y => y.id == x.parent),
+    dueOf = x => x ? x.due || dueOf(up(x)) : "",
+    depth = x => up(x) ? 1 + depth(up(x)) : 0;
+  let need = 0;
+  T.filter(x => x.status != "Completed" && !x.crossed).map(x => ({
+      x,
+      due: dueOf(x),
+      left: Math.max(0, (+x.estimate_min || 0) / 60 - spent([x.id]) / 3600)
+    })).filter(o => o.due)
+    .sort((a, b) => a.due.localeCompare(b.due) || pr(a.x.priority) - pr(b.x.priority) || depth(b.x) - depth(a.x))
+    .forEach(o => out[o.x.id] = cap(new Date(o.due)) - (need += o.left));
+  return out;
+}
+let planC = null; // worked out once per redraw
+// the due date with the days left; red once passed, yellow when close (Settings > Due dates) or when the work hours don't leave enough time
+const dueInfo = (x, short) => {
+  if (!x.due) return "";
+  const s = S.settings,
+    d = new Date(x.due),
+    now = new Date(),
+    date = esc(short ? d.toLocaleDateString(loc(), {
+      month: "short",
+      day: "numeric"
+    }) : fmtDT(x.due));
+  if (x.status == "Completed") return short ? `<span title="${esc(fmtDT(x.due))}">${date}</span>` : date;
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5),
+    past = d < now,
+    spare = (planC ??= workPlan())[x.id],
+    risk = !past && spare !== undefined && (spare < 0 || s.plan_warn == "risk" && spare < s.risk_hours),
+    why = risk && (spare < 0 ? t("plan_late") : t("plan_risk").replace("{h}", Math.round(spare * 10) / 10 + "h")),
+    left = past ? (days < 0 ? t(days == -1 ? "due_over_1" : "due_over_n").replace("{n}", -days) : t("due_passed")) :
+    days == 0 ? t("due_today") : t(days == 1 ? "due_left_1" : "due_left_n").replace("{n}", days);
+  return `<span class="due ${past?"late":risk||s.due_warn_days&&days<=s.due_warn_days?"soon":""}" title="${esc(fmtDT(x.due))}">${date} <small>${left}</small>${why?` <span role="img" title="${esc(why)}" aria-label="${esc(why)}">⚠</span>`:""}</span>`;
+};
 const byPrio = (a, b) => pr(a.priority) - pr(b.priority) || (a.due || "~")
   .localeCompare(b.due || "~");
 async function act(a, id, btn) {
@@ -1690,7 +1767,7 @@ const basicRows = x => {
 // the Time section's own click-to-change fields, edited like Basic information
 const timeRows = x => [
   ["estimate", esc(x.estimate), () => `<input name="estimate" value="${esc(x.estimate)}" autocomplete="off">`],
-  ["due", esc(fmtDT(x.due)), () => dtField("due", x.due, "due")]
+  ["due", dueInfo(x), () => dtField("due", x.due, "due")]
 ];
 let basicSaving = false;
 

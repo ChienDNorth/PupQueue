@@ -20,18 +20,13 @@ function page(m) {
       `<div class="pg"><i style="width:${d/k.length*100}%"></i></div><small>${d}/${k.length}</small>` :
       `<span class="dim">—</span>`;
   };
-  const due = x => {
-    if (!x.due) return "";
-    const d = new Date(x.due);
-    return `<span class="${d<new Date()&&x.status!="Completed"?"late":""}" title="${esc(fmtDT(x.due))}">${esc(d.toLocaleDateString(loc(),{month:"short",day:"numeric"}))}</span>`;
-  };
   const row = (x, lv) => {
     const kids = kidsIn(x.id),
       open = fon || openT.has(x.id); // filtering: every match is unfolded
     return `<div class="pr ${lv?"":"top"} ${sel==x.id?"on":""} ${x.status=="Completed"?"fin":""} ${fon&&!hits.includes(x)?"ctx":""}" data-row="${x.id}" style="--lv:${lv}" tabindex="0" draggable="true">
       <div class="pt">${kids.length&&fon?`<span class="chev open" aria-hidden="true">›</span>`:kids.length?`<button class="chev ${open?"open":""}" data-tog="${x.id}" aria-expanded="${open}" title="${t("toggle_children")}" aria-label="${t("toggle_children")}">›</button>`:`<span class="chev"></span>`}${kicon(x.kind)}${emo(x,1)}<span class="pn" title="${esc(fullTitle(x))}">${esc(x.title)}</span>${x.type?`<span class="kd">${esc(x.type)}</span>`:""}${snoozed(x)?"💤":""}</div>
       <div><span class="st" data-s="${x.status}">${t(x.status)}</span>${x.status=="Completed"&&x.completed_at?`<small class="dim fd" title="${t("finished_at")}: ${esc(fmtDT(x.completed_at))}">${esc(new Date(x.completed_at).toLocaleDateString(loc(),{month:"short",day:"numeric"}))}</small>`:""}</div>
-      <div class="pp">${pbars(x.priority)}<small>${esc(x.priority)}</small></div><div class="pgc">${prog(x)}</div><div>${due(x)}</div><div>${esc(x.estimate)}</div>
+      <div class="pp">${pbars(x.priority)}<small>${esc(x.priority)}</small></div><div class="pgc">${prog(x)}</div><div>${dueInfo(x,1)}</div><div>${esc(x.estimate)}</div>
       <div>${x.price?payChip(x):""}</div><div class="acts-r">${watchBtn(x)}${doneBtn(x)}</div>${doneBar(x)}</div>${open?ord(kids).map(k=>row(k,lv+1)).join(""):""}`;
   };
   const loose = looseItems().filter(x => !fon || shown.has(x.id)),
