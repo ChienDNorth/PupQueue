@@ -66,7 +66,19 @@ def test_storage_and_api():
     # photos land in task_records/photos, even for a Chinese filename (sent percent-encoded)
     p = call("POST", "/api/upload", b"img", {"X-Filename": "%E5%9B%BE%E7%89%87.PNG"})["path"]
     assert p.startswith("task_records/photos/") and (pq.RECORDS.parent / p).read_bytes() == b"img"
-    assert call("POST", "/api/upload", b"x", {"X-Filename": "evil.html"})["error"] == "unsupported_image"
+    # any format by default, but a page that could run scripts on PupQueue's address is only offered as a download
+    h = call("POST", "/api/upload", b"<script>", {"X-Filename": "evil.html"})["path"]
+    with urllib.request.urlopen(base + "/" + h.removeprefix("task_records/")) as r:
+        assert r.headers["Content-Type"] == "application/octet-stream" and r.headers["X-Content-Type-Options"] == "nosniff"
+    pdf = call("POST", "/api/upload", b"%PDF", {"X-Filename": "ref.pdf"})["path"]
+    with urllib.request.urlopen(base + "/" + pdf.removeprefix("task_records/")) as r:
+        assert r.headers["Content-Type"] == "application/pdf"
+    # a list of formats in Settings limits uploads to those (written any way: ".PDF" counts as "pdf")
+    assert call("POST", "/api/settings", {"upload_formats": [".PNG", " pdf", "png"]})["upload_formats"] == ["png", "pdf"]
+    assert call("POST", "/api/upload", b"x", {"X-Filename": "a.txt"})["error"] == "unsupported_format"
+    assert call("POST", "/api/upload", b"x", {"X-Filename": "noext"})["error"] == "unsupported_format"
+    assert call("POST", "/api/settings", {"upload_formats": ["../x"]})["error"] == "invalid_formats"
+    call("POST", "/api/settings", {"upload_formats": []})
     with urllib.request.urlopen(base + "/" + p.removeprefix("task_records/")) as r:
         assert r.read() == b"img" and r.headers["Content-Type"] == "image/png"
     # every page has its own address and loads its own script; files outside the fixed list are not served
@@ -245,6 +257,19 @@ def test_photos():
     loose = _upload(b"loose")
     pq.delete_unsaved_photo(loose.split("/")[-1]); pq.delete_unsaved_photo(c1["photos"].split("/")[-1])
     assert not (tmp / loose).exists() and (tmp / c1["photos"]).exists()
+    # WIP images: their own column, named title_WIP; filed and deleted like reference images
+    w = pq.upsert({"title": "Wip", "photos": _upload(b"r"), "wip_photos": _upload(b"w1") + ";" + _upload(b"w2")})
+    assert w["wip_photos"] == f"task_records/photos/{pq.IN_PROGRESS_DIR}/Wip_WIP.png;task_records/photos/{pq.IN_PROGRESS_DIR}/Wip_WIP_2.png"
+    assert w["photos"] == f"task_records/photos/{pq.IN_PROGRESS_DIR}/Wip.png" and (tmp / w["wip_photos"].split(";")[1]).read_bytes() == b"w2"
+    gone = w["wip_photos"].split(";")[1]
+    w = pq.upsert({"id": w["id"], "wip_photos": w["wip_photos"].split(";")[0]})
+    assert not (tmp / gone).exists() and (tmp / w["wip_photos"]).exists()
+    pq.delete_unsaved_photo(w["wip_photos"].split("/")[-1])  # saved on the task: stays
+    w = pq.upsert({"id": w["id"], "status": "Completed"})
+    assert w["wip_photos"] == f"task_records/photos/{pq.FINISHED_DIR}/Wip_WIP.png"
+    pq.clear_finished_photos()
+    w = next(t for t in pq.load_tasks() if t["id"] == w["id"])
+    assert w["photos"] == w["wip_photos"] == ""
     # clear-all deletes the finished tasks' photos and leaves no dangling addresses
     d = pq.upsert({"title": "Done", "status": "Completed", "photos": _upload(b"d")})
     assert len(pq.finished_photos()) == 1

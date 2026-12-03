@@ -161,10 +161,53 @@ const safe = s => {
     return []
   };
 };
-const photosOf = x => x.photos ? x.photos.split(";").filter(Boolean) : [];
+const photosOf = (x, k = "photos") => x[k] ? x[k].split(";").filter(Boolean) : []; // k = "wip_photos" for WIP images
 const purl = p => "/" + p.replace(/^task_records\//, "").split("/").map(
   encodeURIComponent).join(
 "/"); // CSV address -> URL; names follow the task title: may hold spaces, # or non-ASCII
+// a picture the browser can show, else a tile with the file's extension (pdf, txt, ...)
+const pview = p => /\.(png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(p) ? `<img src="${purl(p)}" alt="">` :
+  `<span class="fileth" title="${esc(p.split("/").pop())}">${esc(p.split("/").pop().includes(".")?p.split(".").pop():"file")}</span>`;
+const accept = () => S.settings.upload_formats.map(f => "." + f).join(","); // "" = any file
+const dropUpload = p => api("DELETE", "/api/photos/" + encodeURIComponent(p
+  .split("/").pop())).catch(() => {}); // an upload no task references yet
+// one after another; resolves to the stored addresses of the files that made it, and tells why the others didn't
+async function uploadFiles(files, onErr) {
+  const out = [];
+  for (const file of files) {
+    try {
+      out.push((await api("POST", "/api/upload", file, {
+        "X-Filename": encodeURIComponent(file.name)
+      })).path);
+    } catch (er) {
+      onErr(`${t("err_upload")}: ${file.name} (${er.message})`);
+    }
+  }
+  return out;
+}
+// el holds a file input (click to choose) and also takes files dragged onto it
+function dropZone(el, go) {
+  $("input[type=file]", el).onchange = e => {
+    const fs = [...e.target.files];
+    e.target.value = "";
+    go(fs);
+  };
+  el.ondragover = e => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    el.classList.add("over");
+  };
+  el.ondragleave = e => !el.contains(e.relatedTarget) && el.classList.remove("over");
+  el.ondrop = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    el.classList.remove("over");
+    go([...e.dataTransfer.files]);
+  };
+}
+// a file dropped next to a drop area would open in the tab and lose the page (and an unsaved window)
+addEventListener("dragover", e => e.dataTransfer.types.includes("Files") && e.preventDefault());
+addEventListener("drop", e => e.dataTransfer.types.includes("Files") && e.preventDefault());
 const pr = p => S.settings.priorities.indexOf(p);
 const KINDS = ["project", "task", "todo"],
   PK = {
@@ -322,6 +365,8 @@ const setItems = () => [
   ["payments", "set-icur", "insight_currencies"],
   ["payments", "tg-pay", "payment_methods_label"], ...Object.keys(S.settings
     .shortcuts).map(k => ["shortcuts", "sc-" + k, "sc_" + k]),
+  ["display", "set-wipcards", "wip_on_cards"],
+  ["data", "set-formats", "upload_formats"],
   ["data", "set-fp", "finished_photos"],
   ["data", "set-fpath", "cat_file"]
 ];
@@ -685,7 +730,7 @@ function chrome() {
   });
   $("#add").textContent = t("create");
   $("#add").onclick = e => popMenu(e.currentTarget, KINDS.map(k =>
-      `<button type="button" role="menuitem" data-k="${k}">${esc(kname(k))}</button>`
+      `<button type="button" role="menuitem" data-k="${k}"><span aria-hidden="true">${kicon(k)}</span>${esc(kname(k))}</button>`
       ).join(""),
     e => {
       const b = e.target.closest("[data-k]");
@@ -948,13 +993,13 @@ function card(x, board) {
   ].filter(f => f[1]);
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
     .concat(soc ? [soc] : []).join(" · "),
-    ph = photosOf(x);
+    ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
   return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
   ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span></div><div class="acts-r">${pbadge(x)}${watchBtn(x)}${doneBtn(x)}</div></div>
   <div class="chips">${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?chip(x.paid?payIcon(x.payment_method)+t("yes"):t("no"),x.paid?"ok":"bad"):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
   ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
-  ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(p=>`<img src="${purl(p)}" alt="">`).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
+  ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
   <div class="c-foot">${doneBtn(x,1)}${logBtn(x)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`;
 }
 
@@ -1556,9 +1601,24 @@ function detail() {
   <div class="dsec"><h3>${t("sec_time")}</h3><dl class="bi">${timeRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button></dd>`).join("")}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}<dt>${t("time_spent")}</dt><dd class="ir"><span>${esc(spentTxt(x,1))}</span>${logBtn(x)}</dd>${sessions(x)}</dl></div>
   <div class="dsec"><h3>${t("sec_client")}</h3><dl>${row("client_name",esc(x.client_name))}${row("client_email",x.client_email&&`<a href="mailto:${esc(x.client_email)}">${esc(x.client_email)}</a>`)}
     ${row("socials",soc)}${row("notes",x.notes&&`<div class="pre">${esc(x.notes)}</div>`)}</dl></div>
-  ${photosOf(x).length?`<div class="dsec"><h3>${t("photos")}</h3><div class="pgrid">${photosOf(x).map(p=>`<a href="${purl(p)}" target="_blank"><img src="${purl(p)}" alt=""></a>`).join("")}</div></div>`:""}
+  ${["photos","wip_photos"].map(k=>photosOf(x,k).length||k=="wip_photos"?`<div class="dsec"><h3>${t(k)}${k=="wip_photos"?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k=="wip_photos"?'id="wipz"':""}>${photosOf(x,k).map(p=>`<a href="${purl(p)}" target="_blank">${pview(p)}</a>`).join("")}${k=="wip_photos"?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`:"").join("")}
   <div class="dsec"><dl>${row("created",esc(fmtDT(x.created)))}${x.status=="Completed"?row("finished_at",esc(fmtDT(x.completed_at))):""}</dl>
   <div class="acts">${doneBtn(x,1)}<button class="sm primary" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div></div>`;
+  dropZone($("#wipz", d), async fs => { // WIP images save at once: they are added while working, not when creating
+    const ps = await uploadFiles(fs, m => flash(m, true)),
+      y = T.find(z => z.id == x.id) || x;
+    if (!ps.length) return;
+    try {
+      await api("POST", "/api/tasks", {
+        id: x.id,
+        wip_photos: [...photosOf(y, "wip_photos"), ...ps].join(";")
+      });
+    } catch (er) {
+      flash(er.message, true);
+      ps.forEach(dropUpload);
+    }
+    load();
+  });
   d.querySelectorAll(".bi .iv").forEach(b => b.setAttribute("aria-label",
     `${b.parentElement.previousElementSibling.textContent}: ${b.textContent}`
     ));
@@ -1872,7 +1932,10 @@ function edit(x = {}) {
     lite = kind == "todo" && !x.id ? "hide" : "",
     s = S.settings,
     st = {
-      photos: photosOf(x),
+      files: {
+        photos: photosOf(x),
+        wip_photos: photosOf(x, "wip_photos")
+      },
       socials: safe(x.client_socials),
       up: Promise.resolve(),
       fresh: new Set(),
@@ -1884,8 +1947,8 @@ function edit(x = {}) {
   const f = $("#form"),
     E = n => f.elements[n],
     curP = s.priorities.includes(x.priority) ? x.priority : s.default_priority;
-  const dropFresh = p => api("DELETE", "/api/photos/" + encodeURIComponent(p
-    .split("/").pop())).catch(() => {}); // an upload no task references yet
+  const pfield = k =>
+    `<div class="fld"><span>${t(k)} ${tip(t("info_"+k),undefined,0,"data:set-formats")}</span><div class="phrow" id="pz-${k}"><div class="thumbs"></div><label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label></div></div>`;
   f.innerHTML =
     `<div class="dhead"><h2>${t(x.id?"edit_item":"new_item").replace("{x}",esc(kname(kind)))}</h2>
     <span><input type="hidden" name="priority" value="${esc(curP)}"><button type="button" class="pickp" id="pickp" title="${t("priority")}"></button>
@@ -1910,7 +1973,7 @@ function edit(x = {}) {
     <label class="fld"><span>${t("client_email")}</span><input name="client_email" type="email" inputmode="email" placeholder="${t("email_placeholder")}" value="${esc(x.client_email)}"><em class="ferr"></em></label></div>
     <div class="fld"><span>${t("socials")} ${tip(t("info_socials"),undefined,0,"fields:tg-socials")}</span><div id="soc"></div><button type="button" id="addsoc">${t("add_social")}</button></div>
     <div class="fld"><span>${t("notes")} ${tip(kt("info_notes"),undefined,0,"shortcuts:sc-save_task")}</span><textarea name="notes" rows="4" aria-label="${t("notes")}">${esc(x.notes)}</textarea></div>
-    <div class="fld"><span>${t("photos")} ${tip(t("info_photos"),undefined,0,"data:set-fp")}</span><div class="phrow"><div class="thumbs" id="th"></div><label class="addph"><input type="file" id="file" accept="image/*" multiple><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label></div><div id="perr"></div></div></section>
+    ${pfield("photos")}${x.id?pfield("wip_photos"):""}<div id="perr"></div></section>
   </div>
   <div class="dfoot"><button type="button" id="cx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
   [
@@ -1939,14 +2002,15 @@ function edit(x = {}) {
     net: E("net" + i).value,
     handle: E("h" + i).value
   }));
-  const thumbs = () => {
-    $("#th").innerHTML = st.photos.map((p, i) =>
-      `<span class="th"><img src="${purl(p)}" alt=""><button type="button" data-rp="${i}" title="${t("remove")}">×</button></span>`
+  const thumbs = k => {
+    const el = $(`#pz-${k} .thumbs`);
+    el.innerHTML = st.files[k].map((p, i) =>
+      `<span class="th">${pview(p)}<button type="button" data-rp="${i}" title="${t("remove")}">×</button></span>`
       ).join("");
-    $("#th").querySelectorAll("[data-rp]").forEach(b => b.onclick = () => {
-      const [p] = st.photos.splice(+b.dataset.rp, 1);
-      if (st.fresh.delete(p)) dropFresh(p);
-      thumbs();
+    el.querySelectorAll("[data-rp]").forEach(b => b.onclick = () => {
+      const [p] = st.files[k].splice(+b.dataset.rp, 1);
+      if (st.fresh.delete(p)) dropUpload(p);
+      thumbs(k);
     });
   };
   const showAuto = () => {
@@ -1990,7 +2054,6 @@ function edit(x = {}) {
   });
   showP();
   drawSoc();
-  thumbs();
   f.querySelectorAll(".dt").forEach(bindDt);
   $("#addsoc").onclick = () => {
     sync();
@@ -2051,26 +2114,18 @@ function edit(x = {}) {
       setErr("estimate", t("err_invalid_estimate"))
     };
   }; // the note stays after the value is tidied, so the dropped number isn't missed
-  $("#file").onchange = e => {
-    const fs = [...e.target.files];
-    e.target.value = "";
-    $("#perr").textContent = "";
-    st.up = st.up.then(async () => {
-      for (const file of fs) {
-        try {
-          const p = (await api("POST", "/api/upload", file, {
-            "X-Filename": encodeURIComponent(file.name)
-          })).path;
-          st.photos.push(p);
-          st.fresh.add(p);
-        } catch (er) {
-          $("#perr").textContent =
-            `${t("err_upload")}: ${file.name} (${er.message})`;
-        }
-      }
-      thumbs();
+  Object.keys(st.files).filter(k => $("#pz-" + k)).forEach(k => {
+    thumbs(k);
+    dropZone($("#pz-" + k), fs => {
+      $("#perr").textContent = "";
+      st.up = st.up.then(async () => {
+        const ps = await uploadFiles(fs, m => $("#perr").textContent = m);
+        st.files[k].push(...ps);
+        ps.forEach(p => st.fresh.add(p));
+        thumbs(k);
+      });
     });
-  };
+  });
   $("#cx").onclick = () => $("#dlg").close();
   // a click on the dark area around the window closes it like Cancel, after asking if something was changed; a press that started inside (selecting text) doesn't count
   const out = e => {
@@ -2088,7 +2143,7 @@ function edit(x = {}) {
       $("#dlg").close();
   };
   $("#dlg").onclose = () => {
-    if (!st.saved) st.fresh.forEach(dropFresh);
+    if (!st.saved) st.fresh.forEach(dropUpload);
   }; // cancelled: don't leave this session's uploads behind
   f.onsubmit = async e => {
     e.preventDefault();
@@ -2132,7 +2187,8 @@ function edit(x = {}) {
       client_email: em,
       client_socials: st.socials.filter(r => r.handle),
       notes: d.notes,
-      photos: st.photos.join(";")
+      photos: st.files.photos.join(";"),
+      wip_photos: st.files.wip_photos.join(";")
     };
     if (s.emoji) body.emoji = d
     .emoji; // setting off: the field isn't shown, so the saved emoji stays

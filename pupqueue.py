@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.4.6", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.5.0", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -13,7 +13,7 @@ PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared"]  # snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos"]  # snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
 PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
 DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
@@ -45,21 +45,24 @@ DEFAULT_SETTINGS = {
     "todo_done_last": True,  # done and crossed-out todos move to the bottom of their list
     "project_order": "due",  # Projects page: priority first, then "due" date or the dragged order ("priority"); "hand" = the dragged order only
     "records_to_wip": True,  # time recorded on a Waitlist or Ready item moves it to WIP
+    "upload_formats": [],  # file extensions allowed for reference and WIP images; [] = any file
+    "wip_on_cards": False,  # WIP images show in the details only, unless this puts them on the cards too
 }
 TIME_FIELDS = ["id", "item", "start", "end", "plan", "note", "remind", "gcal_id", "gcal_hash"]  # end "" = the stopwatch runs; plan "1" = planned, not worked yet; remind = minutes before, "off" or "" (Google's default)
 SHORTCUT_RE = re.compile(r"((Ctrl|Alt|Shift|Meta)\+)*[^\s+]{1,20}")
 PAGES = {"/": "queue", "/queue": "queue", "/board": "board", "/projects": "projects", "/calendar": "calendar", "/insights": "insights", "/settings": "settings"}  # address -> static/<name>.html
 ASSETS = {"/css/style.css": "text/css", **{f"/js/{n}.js": "text/javascript" for n in ("common", "queue", "board", "projects", "calendar", "insights", "settings")}}  # a fixed list: no other file can be asked for
 FINISHED_DIR, IN_PROGRESS_DIR = "finished_task_photos", "in_progress_photos"  # inside the photos folder
+PHOTO_KEYS = {"photos": "", "wip_photos": "_WIP"}  # csv column -> what its files' names add to the title (reference images, WIP images)
 RESERVED_NAME = re.compile(r"CON|PRN|AUX|NUL|COM\d|LPT\d")
 TABS = {"_start": time.time()}  # open page id -> its last ping; "_start" stops a server whose browser never opened
 TAB_GONE_S, EMPTY_GRACE_S = 180, 10  # a background tab may ping only once a minute; the grace covers moving to another page
 DATA_LOCK = threading.Lock()  # requests run in threads: writes must not interleave, and nobody may read a file while it is replaced (Windows refuses)
 ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
+INLINE_TYPES = {"application/pdf", "text/plain"}  # besides images, audio and video: files the browser may show itself
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
-IMAGE_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "heic"}
 UNITS = {**dict.fromkeys(("min", "mins", "minute", "minutes", "m", "分", "分钟"), 1),
          **dict.fromkeys(("h", "hr", "hrs", "hour", "hours", "时", "小时"), 60),
          **dict.fromkeys(("d", "day", "days", "天", "日"), 1440)}
@@ -109,10 +112,10 @@ def migrate():
             shutil.move(str(f), PHOTOS / f.name)
         old_photos.rmdir()
     tasks = load_tasks()  # bring existing photos in line: named after the task, full address in the CSV
-    stored = [t["photos"] for t in tasks]
+    stored = [[t[k] for k in PHOTO_KEYS] for t in tasks]
     for t in tasks:
         organize_photos(t)
-    if [t["photos"] for t in tasks] != stored:
+    if [[t[k] for k in PHOTO_KEYS] for t in tasks] != stored:
         save_tasks(tasks)
     used = {p for t in tasks for p in photo_list(t)}
     for d in (PHOTOS, PHOTOS / IN_PROGRESS_DIR):  # uploads from a dialog that was never saved (the browser closed first)
@@ -125,8 +128,8 @@ def norm_photo(rel):
     return rel if rel.startswith(RECORDS.name + "/") else f"{RECORDS.name}/{rel}"  # early V1.2 rows held 'photos/x.png'
 
 
-def photo_list(t):
-    return [norm_photo(p) for p in (t["photos"] if t else "").split(";") if p]
+def photo_list(t, keys=PHOTO_KEYS):
+    return [norm_photo(p) for k in keys for p in (t[k] if t else "").split(";") if p]
 
 
 def photo_file(rel):
@@ -153,22 +156,23 @@ def free_path(folder, stem, suffix):
 
 
 def organize_photos(t):
-    """Name photos after the task title (title.png, title_2.png, ...); in photos/finished_task_photos/ once completed, else photos/in_progress_photos/."""
+    """Name photos after the task title (title.png, title_2.png, title_WIP.png, ...); in photos/finished_task_photos/ once completed, else photos/in_progress_photos/."""
     folder = (PHOTOS / (FINISHED_DIR if t["status"] == "Completed" else IN_PROGRESS_DIR)).resolve()
-    stem, kept = photo_stem(t["title"]), []
-    for rel in photo_list(t):
-        src = photo_file(rel)
-        if not src or src in kept:
-            continue  # missing file or duplicate reference
-        if src.parent != folder or not re.fullmatch(re.escape(stem) + r"(_\d+)?", src.stem):
-            folder.mkdir(parents=True, exist_ok=True)
-            dst = free_path(folder, stem, src.suffix)
-            try:
-                src = src.rename(dst)
-            except OSError:  # open in another program (Windows): keep the old name, a later save tidies it
-                pass
-        kept.append(src)
-    t["photos"] = ";".join(photo_rel(p) for p in kept)
+    for key, tail in PHOTO_KEYS.items():
+        stem, kept = photo_stem(t["title"]) + tail, []
+        for rel in photo_list(t, (key,)):
+            src = photo_file(rel)
+            if not src or src in kept:
+                continue  # missing file or duplicate reference
+            if src.parent != folder or not re.fullmatch(re.escape(stem) + r"(_\d+)?", src.stem):
+                folder.mkdir(parents=True, exist_ok=True)
+                dst = free_path(folder, stem, src.suffix)
+                try:
+                    src = src.rename(dst)
+                except OSError:  # open in another program (Windows): keep the old name, a later save tidies it
+                    pass
+            kept.append(src)
+        t[key] = ";".join(photo_rel(p) for p in kept)
 
 
 def discard_photo(rel):
@@ -189,7 +193,8 @@ def clear_finished_photos():
         f.unlink()
     tasks = load_tasks()
     for t in tasks:  # leave no dangling references in the completed tasks
-        t["photos"] = ";".join(p for p in photo_list(t) if p not in gone)
+        for k in PHOTO_KEYS:
+            t[k] = ";".join(p for p in photo_list(t, (k,)) if p not in gone)
     save_tasks(tasks)
     return out
 
@@ -260,6 +265,10 @@ def clean_settings(s):
     v = out["payment_icons"]
     need(isinstance(v, dict) and all(isinstance(x, str) and len(x) <= ICON_MAX and ICON_RE.fullmatch(x) for x in v.values()), "invalid_icon")
     out["payment_icons"] = {k: x for k, x in v.items() if k in out["payment_methods"]}  # a removed method takes its icon with it
+    v = out["upload_formats"]
+    need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]{1,10}", x.strip().lstrip(".").lower()) for x in v), "invalid_formats")
+    out["upload_formats"] = list(dict.fromkeys(x.strip().lstrip(".").lower() for x in v))
+    need(type(out["wip_on_cards"]) is bool, "invalid_bool")
     return out
 
 
@@ -968,7 +977,10 @@ class Handler(BaseHTTPRequestHandler):
             with DATA_LOCK:  # a save renaming this photo waits for the read (Windows can't rename an open file)
                 f = photo_file("photos/" + unquote(p[8:]))  # resolves inside photos/ only: blocks path traversal
                 data = f.read_bytes() if f else None
-            self._send(200, data, mimetypes.guess_type(f.name)[0] or "application/octet-stream") if f else self._send(404, {"error": "not found"})
+            ctype = mimetypes.guess_type(f.name)[0] if f else None
+            if ctype not in INLINE_TYPES and not str(ctype).startswith(("image/", "audio/", "video/")) or ctype == "image/svg+xml":
+                ctype = "application/octet-stream"  # html, svg and the like would run their scripts on PupQueue's own address: download them instead
+            self._send(200, data, ctype, {"X-Content-Type-Options": "nosniff"}) if f else self._send(404, {"error": "not found"})
         else:
             self._send(404, {"error": "not found"})
 
@@ -1038,12 +1050,13 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/upload":
                 # the browser sends the name percent-encoded: HTTP headers can't carry raw non-ASCII (e.g. Chinese) names
                 ext = Path(unquote(self.headers.get("X-Filename", ""))).suffix.lstrip(".").lower()
-                if ext not in IMAGE_EXTS:
-                    raise ValueError("unsupported_image")
+                formats = load_settings()["upload_formats"]
+                if not re.fullmatch(r"[a-z0-9]{0,10}", ext) or formats and ext not in formats:
+                    raise ValueError("unsupported_format")
                 if int(self.headers.get("Content-Length", 0)) > PHOTO_MAX:  # checked before reading: a huge file would fill memory and hold up every save
                     raise ValueError("file_too_big")
                 (PHOTOS / IN_PROGRESS_DIR).mkdir(parents=True, exist_ok=True)
-                name = f"{uuid.uuid4().hex[:10]}.{ext}"
+                name = uuid.uuid4().hex[:10] + (f".{ext}" if ext else "")
                 (PHOTOS / IN_PROGRESS_DIR / name).write_bytes(self._body())
                 self._send(200, {"path": f"{RECORDS.name}/photos/{IN_PROGRESS_DIR}/{name}"})
             else:

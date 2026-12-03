@@ -1,4 +1,12 @@
 # Changelog
+## v5.5.0
+- New WIP images (过程图) for projects, tasks and todos: a section in the item's details where you click the tile or drop files to add progress pictures; they save at once. They are not offered when creating an item, and an item's edit window lists them too so you can remove one. Saved in the same photos folders, named after the item with `_WIP`.
+- WIP images only show in the details; Settings > Display > "Show WIP images on cards" puts them on the cards too.
+- "Reference photos" are now called "Reference images".
+- Reference and WIP images can be dragged onto their tile instead of picking them in the file chooser. A file dropped elsewhere on the page no longer opens in the tab.
+- Any file can be added as a reference or WIP image (pdf, gif, txt, ...); files that aren't pictures show as a tile with their extension. Settings > Data > "Allowed file formats" limits which ones (empty = any). The ⓘ next to both fields leads to that setting.
+- Files that could run code in the browser (html, svg, ...) are downloaded instead of opened.
+- The Create menu shows each kind's icon before its name.
 ## v5.4.6
 - Photos uploaded in a task window that was never saved (the browser or PupQueue closed first) are deleted the next time PupQueue starts, so every kept photo belongs to a task and sits in in_progress_photos/ or finished_task_photos/.
 - The task window's photo picker is now an "Add photos" tile next to the thumbnails instead of the browser's plain file button.

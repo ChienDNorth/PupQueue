@@ -686,6 +686,51 @@ img.picon {
   border: 1px solid var(--line)
 }
 
+/* a file the browser can't show as a picture (pdf, txt, ...): its extension on a tile */
+.fileth {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-transform: uppercase;
+  overflow: hidden
+}
+
+.c-thumbs .fileth {
+  width: 4rem;
+  height: 4rem
+}
+
+.thumbs .fileth {
+  width: 7rem;
+  height: 9rem;
+  margin: .3rem .3rem 0 0
+}
+
+.pgrid .fileth {
+  width: 100%;
+  aspect-ratio: 1
+}
+
+.pgrid .addph {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0
+}
+
+/* files dragged over a drop area */
+.phrow.over .addph,
+.pgrid.over .addph {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft)
+}
+
 .c-thumbs .more {
   font-size: var(--fs-xs);
   color: var(--muted)
