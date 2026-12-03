@@ -46,7 +46,7 @@ function page(m) {
   const side = localStorage.side == "1";
   m.innerHTML =
     `<div class="qlay">${side?`<aside class="side">${tree()}</aside>`:""}<div class="wrap">${searchBox()}<div class="toolbar"><button class="ib" id="side" aria-expanded="${side}" title="${esc(kt("side_toggle"))}" aria-label="${esc(kt("side_toggle"))}">${MENU}</button><b>${t("filters")}</b>${tip(kt("info_queue"))}
-  ${sl("fp",[["all",t("priority")+": "+t("all")],...P.map(p=>["eq:"+p,t("only")+" "+p]),["sort:desc",t("prio_high_low")],["sort:asc",t("prio_low_high")]],F.prio)}
+  ${sl("fp",[["all",t("priority")+": "+t("all")],...P.map(p=>["eq:"+p,t("only")+" "+t(p)]),["sort:desc",t("prio_high_low")],["sort:asc",t("prio_low_high")]],F.prio)}
   ${msel("ft",t("type"),F.type)}
   ${msel("fd",t("part_paid"),F.paid)}
   <button id="fadv" class="${advOn?"on":""}" aria-expanded="${F.adv}">${PLUS}${t("adv_filters")}</button>

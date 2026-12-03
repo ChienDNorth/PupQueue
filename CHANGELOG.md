@@ -1,4 +1,7 @@
 # Changelog
+## v5.8.1
+- On the Board, the priority shows just its bars icon; hover it to see the name.
+- Priority names are translated everywhere (cards, menus, filters, Settings, the Projects page), and search finds tasks by the translated name too.
 ## v5.8.0
 - Dragging a task or project to Completed on the Board pops the confetti too (a small puff for a todo, where it was dropped).
 - Settings > Animations > Confetti has a Size: Small, Medium (as before) or Big. Bigger means more bits, larger ones, flying higher.

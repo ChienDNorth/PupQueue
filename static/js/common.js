@@ -309,8 +309,10 @@ const pbars = p => {
     i = pr(p);
   return bars(i < 0 ? 0 : n - i, n);
 };
-const pbadge = x =>
-  `<button type="button" class="pb" data-pm="${x.id}" title="${t("priority")}">${pbars(x.priority)}${esc(x.priority)}</button>`;
+// iconOnly (Board): the name moves to the tooltip and screen-reader label
+const pbadge = (x, iconOnly) => iconOnly ?
+  `<button type="button" class="pb" data-pm="${x.id}" title="${t("priority")}: ${esc(t(x.priority))}" aria-label="${t("priority")}: ${esc(t(x.priority))}">${pbars(x.priority)}</button>` :
+  `<button type="button" class="pb" data-pm="${x.id}" title="${t("priority")}">${pbars(x.priority)}${esc(t(x.priority))}</button>`;
 const keyName = c => c.replace("ArrowUp", "↑").replace("ArrowDown",
 "↓"); // "Alt+ArrowUp" shows as "Alt+↑"
 const combo = e => [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey &&
@@ -441,7 +443,7 @@ return; // clicking the same button again closes it
 function prioMenu(anchor, cur, pick) {
   const P = S.settings.priorities;
   popMenu(anchor, P.map((p, i) =>
-      `<button type="button" role="menuitem" data-p="${i}" class="${p==cur?"cur":""}">${bars(P.length-i,P.length)}<span>${esc(p)}</span></button>`
+      `<button type="button" role="menuitem" data-p="${i}" class="${p==cur?"cur":""}">${bars(P.length-i,P.length)}<span>${esc(t(p))}</span></button>`
       ).join(""),
     e => {
       const b = e.target.closest("[data-p]");
@@ -1028,7 +1030,7 @@ function card(x, board) {
     ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
   return `<div class="card ${snoozed(x)?"snoozed":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
   ${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>${dueBig(x)}
-  <div class="chips">${board?pbadge(x):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
+  <div class="chips">${board?pbadge(x,1):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div>
   ${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}
   ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
@@ -2245,8 +2247,8 @@ function edit(x = {}) {
       `${t("start_auto")} (${t(s.ready_priorities.includes(E("priority").value)||s.paid_ready&&E("paid").checked?"Ready":"Waitlist")})`;
   };
   const showP = () => {
-    $("#pickp").innerHTML = pbars(E("priority").value) + esc(E("priority")
-      .value) + ' <small>▾</small>';
+    $("#pickp").innerHTML = pbars(E("priority").value) + esc(t(E("priority")
+      .value)) + ' <small>▾</small>';
     showAuto();
   };
   const showPay = () => $("#picon").innerHTML = payIcon(E("payment_method")
@@ -2448,7 +2450,7 @@ console.assert(fuzzy("pay meth", "Payment methods") && fuzzy("PYMT",
     "Theme"), "fuzzy");
 // each query word loosely matches one word of the task, so letters spread across long notes don't count as a hit
 const findTask = (q, x) => {
-  const h = [fullTitle(x), x.title, x.type, x.priority, t(x.status), x
+  const h = [fullTitle(x), x.title, x.type, x.priority, t(x.priority), t(x.status), x
     .client_name, x.client_email, x.payment_method, x.notes, ...safe(x
       .client_socials).map(r => r.net + " " + r.handle)
   ].join(" ").toLowerCase().split(/\s+/);

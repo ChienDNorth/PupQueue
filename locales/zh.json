@@ -12,11 +12,11 @@
   "save": "保存", "cancel": "取消", "close": "关闭", "clear": "清除", "remove": "移除",
   "sec_title": "标题", "sec_basic": "基本信息", "sec_time": "时间", "sec_client": "客户信息",
   "title": "标题", "type": "绘画类型", "priority": "优先级", "price": "价格", "currency": "货币",
-  "paid": "已付款？", "paid_amount": "付款金额", "paid_time": "付款时间",
-  "estimate": "预计用时", "estimate_hint": "如 90min、1.5h、2d（不写单位按分钟）", "est_no_seconds": "不支持秒，{u} 后面的 {n} 已忽略。如果是小时请写 h，例如 {h}。", "due": "截止日期与时间",
+  "paid": "是否已付款？", "paid_amount": "付款金额", "paid_time": "付款时间",
+  "estimate": "预计用时", "estimate_hint": "如 90min, 1.5, 2d (不写单位按分钟计算)", "est_no_seconds": "不支持秒，{u} 后面的 {n} 已忽略。默认单位: min 分钟, {h} 小时, d 天数。", "due": "截止日期与时间",
   "pick_datetime": "选择日期与时间", "today": "今天", "tomorrow": "明天", "next_week": "下周", "done": "完成",
   "hour": "时", "minute": "分", "time": "时间", "none": "未设置",
-  "client_name": "客户名称", "client_email": "客户邮箱", "socials": "社交媒体", "add_social": "+ 添加社交账号",
+  "client_name": "客户名称", "client_email": "客户邮箱", "socials": "联系方式", "add_social": "+ 添加社交媒体账号",
   "notes": "其他信息", "photos": "参考图", "add_photos": "添加或拖入文件",
   "status": "状态", "created": "创建时间", "email_placeholder": "name@example.com",
   "filters": "筛选", "all": "全部", "only": "仅", "any": "不限", "yes": "已付款", "no": "未付款", "partial": "部分付款",
@@ -65,7 +65,7 @@
   "err_invalid_icon": "这个图标不能用，请换一张小的 png 或 jpg。",
   "start_in": "候补还是待开始",
   "start_auto": "自动",
-  "start_help": "新任务按优先级放进待开始或候补。默认情况下，Critical、High、Medium 优先级的任务直接待开始，Low 和 Lowest 优先级的任务先进候补。在这里选候补或待开始可以手动决定。",
+  "start_help": "新任务按优先级放进待开始或候补。默认情况下，紧急、高、中等优先级的任务直接待开始，低和最低优先级的任务先进候补。在这里选候补或待开始可以手动决定。",
   "insight_currencies": "统计页显示的币种", "insight_currencies_hint": "统计页的收入默认展开显示勾选的币种，其余折叠，鼠标移上去时显示。都不勾选则全部显示。",
   "ready_priorities": "候补还是待开始",
   "ready_priorities_hint": "勾选的优先级新建后直接待开始，其余进候补。新建任务时仍可手动选择。",
@@ -239,5 +239,6 @@
   "confetti_hint": "标记任务或项目完成、或在看板上把它拖到“已完成”时，页面上会喷出彩纸；勾选待办时是一小撮。",
   "confetti_size": "大小", "confetti_small": "小", "confetti_medium": "中", "confetti_big": "大", "err_invalid_confetti_size": "请从列出的彩纸大小中选择。",
   "finished_big": "已完成!",
-  "due_date_label": "截止日期："
+  "due_date_label": "截止日期：",
+  "Critical": "紧急", "High": "高优先级", "Medium": "中等优先级", "Low": "低优先级", "Lowest": "最低优先级"
 }

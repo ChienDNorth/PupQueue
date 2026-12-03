@@ -221,13 +221,13 @@ function page(m) {
         <label for="set-planwarn">${t("plan_warn")}</label><select id="set-planwarn">${["late","risk"].map(v=>opt(v,t("plan_warn_"+v),s.plan_warn)).join("")}</select>
         <label for="set-riskh">${t("risk_hours")}</label><input id="set-riskh" type="number" min="0" max="1000" step="0.5" value="${s.risk_hours}" ${s.plan_warn=="risk"?"":"disabled"}>`),
     newtask: () => card(t("default_priority"),
-        `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,p,s.default_priority)).join("")}</select>`
+        `<select id="sdp" aria-label="${t("default_priority")}">${s.priorities.map(p=>opt(p,t(p),s.default_priority)).join("")}</select>`
         ) +
       card(t("default_due_time"),
         `<select id="sdt" aria-label="${t("default_due_time")}">${[...Array(24)].map((_,h)=>opt(pad(h)+":00",fmtT(h,0),s.default_due_time)).join("")}</select>`
         ) +
       card(t("ready_priorities"),
-        `<div id="set-ready">${s.priorities.map(p=>`<label class="chk"><input type="checkbox" data-rdy="${esc(p)}" ${s.ready_priorities.includes(p)?"checked":""}> ${pbars(p)} ${esc(p)}</label>`).join("")}</div><p class="note">${t("ready_priorities_hint")}</p>
+        `<div id="set-ready">${s.priorities.map(p=>`<label class="chk"><input type="checkbox" data-rdy="${esc(p)}" ${s.ready_priorities.includes(p)?"checked":""}> ${pbars(p)} ${esc(t(p))}</label>`).join("")}</div><p class="note">${t("ready_priorities_hint")}</p>
         <div style="margin-top:.8rem">${tipChk("set-paid-ready",s.paid_ready,t("paid_ready"),t("paid_ready_hint"))}</div>`
         ),
     fields: () => card(t("types_label"),
