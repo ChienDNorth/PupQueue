@@ -756,6 +756,29 @@ img.picon {
   background: var(--accent-soft)
 }
 
+/* reference boards on a card: each its own row of pictures, under its name when there are several */
+.c-boards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem 2rem;
+  margin-top: .6rem
+}
+
+/* a Board column is narrow: one board per line */
+.col .c-boards {
+  flex-direction: column;
+  gap: .5rem
+}
+
+.c-board small {
+  color: var(--muted);
+  font-size: var(--fs-xs)
+}
+
+.c-board .c-thumbs {
+  margin-top: .15rem
+}
+
 .c-thumbs .more {
   font-size: var(--fs-xs);
   color: var(--muted)
@@ -938,6 +961,45 @@ img.picon {
 
 .phrow .thumbs {
   display: contents
+}
+
+/* reference boards in the edit window */
+.addbrd {
+  margin-left: .3rem;
+  padding: 0 .55rem;
+  font-weight: 700
+}
+
+.brd {
+  margin-bottom: .6rem
+}
+
+.brd-h {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  margin-bottom: .2rem
+}
+
+.brd-h .grip {
+  margin-left: 0;
+  opacity: 1
+}
+
+.bname {
+  flex: 1;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600
+}
+
+.bname::placeholder {
+  color: inherit
+}
+
+.bname:hover,
+.bname:focus {
+  border-color: var(--line)
 }
 
 .addph {
@@ -2483,11 +2545,32 @@ button.emo svg {
   font-weight: 400
 }
 
-.c-due.fin b {
-  color: var(--ok-fg);
-  font-style: italic;
-  transform: rotate(-6deg);
-  text-shadow: 2px 2px 0 color-mix(in srgb, var(--ok-fg) 25%, transparent)
+/* a finished card: big see-through letters behind its top right corner, standing on the line under the chips */
+.card.fin {
+  isolation: isolate; /* keeps the letters above the card's background, under its content */
+  container-type: inline-size
+}
+
+.card.fin .c-head {
+  position: relative
+}
+
+.finmark {
+  position: absolute;
+  z-index: -1;
+  bottom: 1.1rem;
+  right: .4rem;
+  font: italic 900 min(3.4rem, 10cqi)/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(100deg, #6ee7b7, #10b981 45%, #047857);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  opacity: .3;
+  pointer-events: none;
+  user-select: none
 }
 
 /* a finished card's big tick, also on Mark done while its countdown runs */

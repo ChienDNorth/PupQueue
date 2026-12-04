@@ -163,7 +163,18 @@ const safe = s => {
     return []
   };
 };
-const photosOf = (x, k = "photos") => x[k] ? x[k].split(";").filter(Boolean) : []; // k = "wip_photos" for WIP images
+const photosOf = (x, k = "photos") => x[k] ? x[k].split(/[;|]/).filter(Boolean) : []; // k = "wip_photos" for WIP images; "|" splits reference boards
+// reference boards: [{name, photos}], always at least one; an empty name shows as "Reference board 2"
+const boardsOf = x => {
+  const segs = (x.photos || "").split("|"),
+    names = safe(x.boards);
+  return [...Array(Math.max(segs.length, names.length, 1))].map((_, i) => ({
+    name: names[i] || "",
+    photos: (segs[i] || "").split(";").filter(Boolean)
+  }));
+};
+const bname = (b, i) => b.name || t("ref_board_n").replace("{n}", i + 1);
+console.assert(JSON.stringify(boardsOf({photos: "a;b||c", boards: '["X"]'})) == '[{"name":"X","photos":["a","b"]},{"name":"","photos":[]},{"name":"","photos":["c"]}]' && boardsOf({}).length == 1, "boardsOf");
 const purl = p => "/" + p.replace(/^task_records\//, "").split("/").map(
   encodeURIComponent).join(
 "/"); // CSV address -> URL; names follow the task title: may hold spaces, # or non-ASCII
@@ -210,6 +221,7 @@ function dropZone(el, go) {
   };
   el.ondragleave = e => !el.contains(e.relatedTarget) && el.classList.remove("over");
   el.ondrop = e => {
+    if (!e.dataTransfer.types.includes("Files")) return; // a reference board being reordered
     e.preventDefault();
     e.stopPropagation();
     el.classList.remove("over");
@@ -252,7 +264,7 @@ const emo = (x, btn) => !S.settings.emoji ? "" : btn ?
   `<button type="button" class="emo ${x.emoji?"":"empty"}" data-emo-of="${x.id}" title="${t("emoji_pick")}" aria-label="${t("emoji_pick")}">${x.emoji?esc(x.emoji):SMILE}</button>` :
   x.emoji ? `<span class="emo" aria-hidden="true">${esc(x.emoji)}</span>` : "";
 const EMOJIS =
-  "⭐ 🔥 ❤️ ✅ 📌 🎨 ✏️ 🖌️ 🖼️ 📷 🎁 💰 💡 📅 ⏰ 🎯 🐶 🐱 🦊 🐰 🐻 🐼 🌸 🌈 🍀 🌙 ☀️ 🎉 🎵 🚀 💎 ⚠️".split(
+  "🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍".split(
     " ");
 
 function emojiMenu(anchor, cur, pick) {
@@ -395,6 +407,7 @@ const setItems = () => [
   ["due", "set-dayh", "day_hours"],
   ["due", "set-weekh", "week_hours"],
   ["due", "set-planwarn", "plan_warn"],
+  ["data", "set-boards", "ref_boards_max"],
   ["data", "set-formats", "upload_formats"],
   ["data", "set-fp", "finished_photos"],
   ["data", "set-fpath", "cat_file"]
@@ -1030,13 +1043,15 @@ function card(x, board) {
   ].filter(f => f[1]);
   const client = [x.client_name, x.client_email].filter(Boolean).map(esc)
     .concat(soc ? [soc] : []).join(" · "),
-    ph = [...photosOf(x), ...S.settings.wip_on_cards ? photosOf(x, "wip_photos") : []];
-  return `<div class="card ${snoozed(x)?"snoozed":""} ${x.pinned?"pinned":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
-  <div class="c-head">${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${pinBtn(x)}${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>
+    bs = boardsOf(x),
+    groups = [...bs.map((b, i) => [bname(b, i), b.photos]), ...S.settings.wip_on_cards ? [[t("wip_photos"), photosOf(x, "wip_photos")]] : []].filter(g => g[1].length),
+    named = groups.length > 1 || bs.some(b => b.name); // one unnamed board looks as before: just the pictures
+  return `<div class="card ${x.status=="Completed"?"fin":""} ${snoozed(x)?"snoozed":""} ${x.pinned?"pinned":""} ${sel==x.id?"sel":""}" data-id="${x.id}" ${board?'draggable="true"':""}>
+  <div class="c-head">${x.status=="Completed"?`<div class="finmark" aria-hidden="true">${t("finished_big")}</div>`:""}${par?`<div class="c-par">↳ ${esc(par.title)}</div>`:""}<div class="c-top"><div class="c-title ttl">${pinBtn(x)}${kicon(x.kind)}${emo(x,1)}<span>${esc(fullTitle(x))}</span>${board?"":watchBtn(x)}</div><div class="acts-r">${board?watchBtn(x):pbadge(x)}${doneBtn(x)}${x.status=="Completed"?SEAL():""}</div></div>
   <div class="chips">${board?pbadge(x,1):""}${chip(esc(kname(x.kind)))}${x.kind=="project"?chip(`${kidsOf(x.id).length} ${esc(kname("task",kidsOf(x.id).length!=1))}`,"gray"):""}${x.type?chip(esc(x.type),"gray"):""}${board?"":chip(t(x.status),"gray")}${x.price?payChip(x):""}${snoozed(x)?chip("💤 "+esc(fmtDT(x.snoozed_until)),"zz"):""}</div></div>
   <div class="c-body"><div class="c-main">${facts.length?`<div class="facts">${facts.map(([k,v,w])=>`<div class="fact ${w?"wide":""}"><small>${t(k)}</small><span>${v}</span></div>`).join("")}</div>`:""}
   ${client?`<div class="c-line">👤 ${client}</div>`:""}${x.notes?`<div class="c-line c-notes">${esc(x.notes)}</div>`:""}</div>${dueBig(x)}</div>
-  ${ph.length?`<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div>`:""}${todoList(x)}
+  ${groups.length?`<div class="c-boards">${groups.map(([n,ph])=>`<div class="c-board">${named?`<small>${esc(n)}</small>`:""}<div class="c-thumbs">${ph.slice(0,4).map(pview).join("")}${ph.length>4?`<span class="more">+${ph.length-4}</span>`:""}</div></div>`).join("")}</div>`:""}${todoList(x)}
   <div class="c-foot">${doneBtn(x,1)}${logBtn(x)}<button class="sm" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<span class="sp"></span><button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div>${doneBar(x)}</div>`;
 }
 
@@ -1615,10 +1630,9 @@ const dueState = x => {
 };
 const DUE_NUM = /\d+(\s+\S+|\S*)/; // the number and its unit in "5 days overdue", "还剩15天"
 console.assert(["5 days overdue", "还剩15天", "1 day left"].map(v => DUE_NUM.exec(v)[0]).join() == "5 days,15天,1 day", "DUE_NUM");
-// the card's right side: the days left in big with the due date under it; "Finished!" once done
+// the card's right side: the days left in big with the due date under it
 const dueBig = x => {
-  if (x.status == "Completed") return `<div class="c-due fin"><b>${t("finished_big")}</b></div>`;
-  if (!x.due) return "";
+  if (x.status == "Completed" || !x.due) return ""; // a finished card says so in big letters behind it instead
   const {cls, left, warn} = dueState(x),
     m = DUE_NUM.exec(left),
     big = m ? `${left.slice(0, m.index).trim() ? `<i>${left.slice(0, m.index).trim()}</i>` : ""}${m[0]}${left.slice(m.index + m[0].length).trim() ? `<i class="nl">${left.slice(m.index + m[0].length).trim()}</i>` : ""}` : left;
@@ -1881,7 +1895,7 @@ function detail() {
   <div class="dsec"><h3>${t("sec_time")}</h3><dl class="bi">${timeRows(x).map(([f,v])=>`<dt>${t(f)}</dt><dd class="ir"><button type="button" class="iv" data-ed="${f}" title="${t("click_edit")}">${v||`<span class="dim">${t("none")}</span>`}</button></dd>`).join("")}${snoozed(x)?row("snoozed_until",esc(fmtDT(x.snoozed_until))):""}<dt>${t("time_spent")}</dt><dd class="ir"><span>${esc(spentTxt(x,1))}</span>${logBtn(x)}</dd>${sessions(x)}</dl></div>
   <div class="dsec"><h3>${t("sec_client")}</h3><dl>${row("client_name",esc(x.client_name))}${row("client_email",x.client_email&&`<a href="mailto:${esc(x.client_email)}">${esc(x.client_email)}</a>`)}
     ${row("socials",soc)}${row("notes",x.notes&&`<div class="pre">${esc(x.notes)}</div>`)}</dl></div>
-  ${["photos","wip_photos"].map(k=>photosOf(x,k).length||k=="wip_photos"?`<div class="dsec"><h3>${t(k)}${k=="wip_photos"?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k=="wip_photos"?'id="wipz"':""}>${photosOf(x,k).map(p=>`<a href="${purl(p)}" target="_blank" ${isPic(p)?"":`data-open="${esc(p)}"`}>${pview(p)}</a>`).join("")}${k=="wip_photos"?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`:"").join("")}
+  ${[...boardsOf(x).map((b,i)=>[bname(b,i),b.photos]).filter(g=>g[1].length),[t("wip_photos"),photosOf(x,"wip_photos"),1]].map(([n,ps,k])=>`<div class="dsec"><h3>${esc(n)}${k?tip(t("info_wip_photos"),undefined,0,"data:set-formats"):""}</h3><div class="pgrid" ${k?'id="wipz"':""}>${ps.map(p=>`<a href="${purl(p)}" target="_blank" ${isPic(p)?"":`data-open="${esc(p)}"`}>${pview(p)}</a>`).join("")}${k?`<label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label>`:""}</div></div>`).join("")}
   <div class="dsec"><dl>${row("created",esc(fmtDT(x.created)))}${x.status=="Completed"?row("finished_at",esc(fmtDT(x.completed_at))):""}</dl>
   <div class="acts">${doneBtn(x,1)}<button class="sm primary" data-a="edit" data-id="${x.id}">${t("edit")}</button>${snoozeBtns(x)}<button class="sm danger" data-a="del" data-id="${x.id}">${t("delete")}</button></div></div>`;
   dropZone($("#wipz", d), async fs => { // WIP images save at once: they are added while working, not when creating
@@ -2237,9 +2251,9 @@ function edit(x = {}) {
     s = S.settings,
     st = {
       files: {
-        photos: photosOf(x),
         wip_photos: photosOf(x, "wip_photos")
       },
+      boards: boardsOf(x),
       socials: safe(x.client_socials),
       up: Promise.resolve(),
       fresh: new Set(),
@@ -2278,7 +2292,8 @@ function edit(x = {}) {
     <label class="fld"><span>${t("client_email")}</span><input name="client_email" type="email" inputmode="email" placeholder="${t("email_placeholder")}" value="${esc(x.client_email)}"><em class="ferr"></em></label></div>
     <div class="fld"><span>${t("socials")} ${tip(t("info_socials"),undefined,0,"fields:tg-socials")}</span><div id="soc"></div><button type="button" id="addsoc">${t("add_social")}</button></div>
     <div class="fld"><span>${t("notes")} ${tip(kt("info_notes"),undefined,0,"shortcuts:sc-save_task")}</span><textarea name="notes" rows="4" aria-label="${t("notes")}">${esc(x.notes)}</textarea></div>
-    ${pfield("photos")}${x.id?pfield("wip_photos"):""}<div id="perr"></div></section>
+    <div class="fld"><span>${t("photos")} ${tip(t("info_photos"),undefined,0,"data:set-boards")} <button type="button" class="sm addbrd" id="addboard" title="${t("add_board")}" aria-label="${t("add_board")}">+</button></span><div id="boards"></div></div>
+    ${x.id?pfield("wip_photos"):""}<div id="perr"></div></section>
   </div>
   <div class="dfoot"><button type="button" id="cx">${t("cancel")}</button><button class="primary" type="submit">${t("save")}</button></div>`;
   [
@@ -2307,15 +2322,71 @@ function edit(x = {}) {
     net: E("net" + i).value,
     handle: E("h" + i).value
   }));
-  const thumbs = k => {
-    const el = $(`#pz-${k} .thumbs`);
-    el.innerHTML = st.files[k].map((p, i) =>
+  const thumbs = (el, list) => {
+    el.innerHTML = list.map((p, i) =>
       `<span class="th">${pview(p)}<button type="button" data-rp="${i}" title="${t("remove")}">×</button></span>`
       ).join("");
     el.querySelectorAll("[data-rp]").forEach(b => b.onclick = () => {
-      const [p] = st.files[k].splice(+b.dataset.rp, 1);
+      const [p] = list.splice(+b.dataset.rp, 1);
       if (st.fresh.delete(p)) dropUpload(p);
-      thumbs(k);
+      thumbs(el, list);
+    });
+  };
+  // files dropped or picked into a list: uploaded one after another, shown as they land
+  const photoZone = (zone, list, done) => dropZone(zone, fs => {
+    $("#perr").textContent = "";
+    st.up = st.up.then(async () => {
+      const ps = await uploadFiles(fs, m => $("#perr").textContent = m);
+      list.push(...ps);
+      ps.forEach(p => st.fresh.add(p));
+      done();
+    });
+  });
+  const moveBoard = (from, to) => {
+    if (to < 0 || to >= st.boards.length || to == from) return;
+    st.boards.splice(to, 0, ...st.boards.splice(from, 1));
+    st.dirty = true;
+    drawBoards();
+    $(`#boards [data-bi="${to}"] .bname`).focus();
+  };
+  // reference boards: rename by clicking the name, drag the grip (or Alt+arrows in the name) to reorder
+  const drawBoards = () => {
+    $("#boards").innerHTML = st.boards.map((b, i) =>
+      `<div class="brd" data-bi="${i}"><div class="brd-h"><span class="bgrip" draggable="true" title="${t("drag_board")}">${GRIP}</span><input class="bname" value="${esc(b.name)}" placeholder="${esc(bname({}, i))}" maxlength="40" autocomplete="off" aria-label="${t("board_name")}">${st.boards.length > 1 ? `<button type="button" class="sm" data-rb title="${t("remove_board")}" aria-label="${t("remove_board")}">×</button>` : ""}</div><div class="phrow"><div class="thumbs"></div><label class="addph"><input type="file" multiple accept="${accept()}"><span class="plus" aria-hidden="true">+</span>${t("add_photos")}</label></div></div>`
+      ).join("");
+    $("#addboard").hidden = st.boards.length >= s.ref_boards_max;
+    $("#boards").querySelectorAll(".brd").forEach(row => {
+      const i = +row.dataset.bi,
+        b = st.boards[i],
+        th = $(".thumbs", row);
+      thumbs(th, b.photos);
+      photoZone($(".phrow", row), b.photos, () => th.isConnected ? thumbs(th, b.photos) : drawBoards());
+      $(".bname", row).oninput = e => b.name = e.target.value;
+      $(".bname", row).onkeydown = e => {
+        const c = combo(e);
+        if (c == s.shortcuts.move_up || c == s.shortcuts.move_down) {
+          e.preventDefault();
+          moveBoard(i, i + (c == s.shortcuts.move_up ? -1 : 1));
+        }
+      };
+      const rm = $("[data-rb]", row);
+      if (rm) rm.onclick = () => {
+        if (b.photos.length && !confirm(t("confirm_remove_board"))) return;
+        b.photos.forEach(p => st.fresh.delete(p) && dropUpload(p));
+        st.boards.splice(i, 1);
+        st.dirty = true;
+        drawBoards();
+      };
+      $(".bgrip", row).ondragstart = e => {
+        e.dataTransfer.setData("text/x-board", i);
+        e.dataTransfer.setDragImage(row, 0, 0);
+      };
+      row.ondragover = e => e.dataTransfer.types.includes("text/x-board") && e.preventDefault();
+      row.ondrop = e => {
+        if (!e.dataTransfer.types.includes("text/x-board")) return;
+        e.preventDefault();
+        moveBoard(+e.dataTransfer.getData("text/x-board"), i);
+      };
     });
   };
   const showAuto = () => {
@@ -2421,17 +2492,17 @@ function edit(x = {}) {
     };
   }; // the note stays after the value is tidied, so the dropped number isn't missed
   Object.keys(st.files).filter(k => $("#pz-" + k)).forEach(k => {
-    thumbs(k);
-    dropZone($("#pz-" + k), fs => {
-      $("#perr").textContent = "";
-      st.up = st.up.then(async () => {
-        const ps = await uploadFiles(fs, m => $("#perr").textContent = m);
-        st.files[k].push(...ps);
-        ps.forEach(p => st.fresh.add(p));
-        thumbs(k);
-      });
-    });
+    const th = $(`#pz-${k} .thumbs`);
+    thumbs(th, st.files[k]);
+    photoZone($("#pz-" + k), st.files[k], () => thumbs(th, st.files[k]));
   });
+  drawBoards();
+  $("#addboard").onclick = () => {
+    st.boards.push({name: "", photos: []});
+    st.dirty = true;
+    drawBoards();
+    $("#boards .brd:last-child .bname").focus();
+  };
   $("#cx").onclick = () => $("#dlg").close();
   // a click on the dark area around the window closes it like Cancel, after asking if something was changed; a press that started inside (selecting text) doesn't count
   const out = e => {
@@ -2494,7 +2565,8 @@ function edit(x = {}) {
       client_email: em,
       client_socials: st.socials.filter(r => r.handle),
       notes: d.notes,
-      photos: st.files.photos.join(";"),
+      photos: st.boards.map(b => b.photos.join(";")).join("|"),
+      boards: st.boards.map(b => b.name.trim()),
       wip_photos: st.files.wip_photos.join(";")
     };
     if (s.emoji) body.emoji = d

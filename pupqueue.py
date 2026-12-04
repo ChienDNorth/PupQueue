@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.9.4", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.10.3", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -13,7 +13,7 @@ PHOTOS = RECORDS / "photos"
 SETTINGS_FILE = ROOT / "settings.json"
 FIELDS = ["id", "title", "type", "priority", "price", "currency", "paid", "paid_amount", "paid_time", "payment_method",
           "estimate_min", "due", "client_name", "client_email", "client_socials",
-          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos", "timeline", "pinned"]  # timeline: planned "YYYY-MM" or "YYYY-MM-DD"; snoozed_from: status to return to when the snooze ends
+          "notes", "photos", "status", "snoozed_until", "snoozed_from", "created", "completed_at", "kind", "parent", "emoji", "crossed", "sort", "cleared", "wip_photos", "timeline", "pinned", "boards"]  # boards: JSON list of reference board names ("" = numbered default), photos holds their files split by "|"; timeline: planned "YYYY-MM" or "YYYY-MM-DD"; snoozed_from: status to return to when the snooze ends
 STATUSES = ["Waitlist", "Ready", "WIP", "Completed"]
 PARENT_KIND = {"project": "", "task": "project", "todo": "task"}  # a project holds tasks, a task holds todos
 DELETE_CHILDREN = ("ask", "delete", "keep")  # what deleting a project or task does to the items inside it
@@ -47,6 +47,7 @@ DEFAULT_SETTINGS = {
     "todo_done_last": True,  # done and crossed-out todos move to the bottom of their list
     "project_order": "due",  # Projects page: priority first, then "due" date or the dragged order ("priority"); "hand" = the dragged order only
     "records_to_wip": True,  # time recorded on a Waitlist or Ready item moves it to WIP
+    "ref_boards_max": 3,  # how many reference boards an item can have
     "upload_formats": [],  # file extensions allowed for reference and WIP images; [] = any file
     "wip_on_cards": False,  # WIP images show in the details only, unless this puts them on the cards too
     "due_warn_days": 7,  # a due date this many days away or closer turns yellow; 0 = off
@@ -141,7 +142,7 @@ def norm_photo(rel):
 
 
 def photo_list(t, keys=PHOTO_KEYS):
-    return [norm_photo(p) for k in keys for p in (t[k] if t else "").split(";") if p]
+    return [norm_photo(p) for k in keys for p in re.split(r"[;|]", t[k] if t else "") if p]
 
 
 def open_file(f):
@@ -179,20 +180,24 @@ def organize_photos(t):
     """Name photos after the task title (title.png, title_2.png, title_WIP.png, ...); in photos/finished_task_photos/ once completed, else photos/in_progress_photos/."""
     folder = (PHOTOS / (FINISHED_DIR if t["status"] == "Completed" else IN_PROGRESS_DIR)).resolve()
     for key, tail in PHOTO_KEYS.items():
-        stem, kept = photo_stem(t["title"]) + tail, []
-        for rel in photo_list(t, (key,)):
-            src = photo_file(rel)
-            if not src or src in kept:
-                continue  # missing file or duplicate reference
-            if src.parent != folder or not re.fullmatch(re.escape(stem) + r"(_\d+)?", src.stem):
-                folder.mkdir(parents=True, exist_ok=True)
-                dst = free_path(folder, stem, src.suffix)
-                try:
-                    src = src.rename(dst)
-                except OSError:  # open in another program (Windows): keep the old name, a later save tidies it
-                    pass
-            kept.append(src)
-        t[key] = ";".join(photo_rel(p) for p in kept)
+        stem, kept, boards = photo_stem(t["title"]) + tail, [], []
+        for board in t[key].split("|"):  # each reference board keeps its own files, in order
+            mine = []
+            for rel in (norm_photo(p) for p in board.split(";") if p):
+                src = photo_file(rel)
+                if not src or src in kept:
+                    continue  # missing file or duplicate reference
+                if src.parent != folder or not re.fullmatch(re.escape(stem) + r"(_\d+)?", src.stem):
+                    folder.mkdir(parents=True, exist_ok=True)
+                    dst = free_path(folder, stem, src.suffix)
+                    try:
+                        src = src.rename(dst)
+                    except OSError:  # open in another program (Windows): keep the old name, a later save tidies it
+                        pass
+                kept.append(src)
+                mine.append(src)
+            boards.append(";".join(photo_rel(p) for p in mine))
+        t[key] = "|".join(boards)
 
 
 def discard_photo(rel):
@@ -214,7 +219,7 @@ def clear_finished_photos():
     tasks = load_tasks()
     for t in tasks:  # leave no dangling references in the completed tasks
         for k in PHOTO_KEYS:
-            t[k] = ";".join(p for p in photo_list(t, (k,)) if p not in gone)
+            t[k] = "|".join(";".join(p for p in b.split(";") if p and norm_photo(p) not in gone) for b in t[k].split("|"))  # boards stay apart
     save_tasks(tasks)
     return out
 
@@ -288,6 +293,7 @@ def clean_settings(s):
     v = out["upload_formats"]
     need(isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]{1,10}", x.strip().lstrip(".").lower()) for x in v), "invalid_formats")
     out["upload_formats"] = list(dict.fromkeys(x.strip().lstrip(".").lower() for x in v))
+    need(type(out["ref_boards_max"]) is int and 1 <= out["ref_boards_max"] <= LIST_MAX, "invalid_boards")
     need(type(out["wip_on_cards"]) is bool and type(out["confetti"]) is bool, "invalid_bool")
     need(out["confetti_size"] in ("small", "medium", "big"), "invalid_confetti_size")
     num = lambda v, lo, hi: type(v) in (int, float) and lo <= v <= hi and math.isfinite(v)
@@ -373,7 +379,7 @@ def clean_task(data, old=None):
     for k in FIELDS:
         if k in data:
             t[k] = "" if data[k] is None else data[k] if isinstance(data[k], str) else json.dumps(data[k], ensure_ascii=False) \
-                if k == "client_socials" else str(data[k])
+                if k in ("client_socials", "boards") else str(data[k])
     if not t["title"].strip():
         raise ValueError("title_required")
     t["kind"] = t["kind"] or "task"
@@ -410,6 +416,14 @@ def clean_task(data, old=None):
                 raise ValueError
         except ValueError:
             raise ValueError("invalid_timeline")
+    if "boards" in data:
+        try:
+            v = json.loads(t["boards"] or "[]")
+        except ValueError:
+            v = None
+        if not (isinstance(v, list) and len(v) <= LIST_MAX and all(isinstance(x, str) for x in v)):
+            raise ValueError("invalid_boards")
+        t["boards"] = json.dumps([x.strip()[:40] for x in v], ensure_ascii=False)
     t["emoji"] = t["emoji"].strip()[:16]  # room for one emoji built from several characters (skin tone, joined emoji)
     if not t["id"]:
         t["id"], t["created"] = uuid.uuid4().hex[:8], datetime.now().isoformat(timespec="minutes")

@@ -248,7 +248,9 @@ function page(m) {
     shortcuts: () => card(t("cat_shortcuts"),
       `<dl class="keys">${Object.entries(s.shortcuts).map(([k,v])=>`<dt><button type="button" class="kbd" id="sc-${k}" data-sc="${k}">${esc(keyName(v))}</button></dt><dd>${kt("sc_"+k)}</dd>`).join("")}</dl><p class="note">${t("sc_hint")}</p>`
       ),
-    data: () => card(t("upload_formats"), `<div class="tags" id="set-formats"></div>`,
+    data: () => card(t("ref_boards_max"),
+        `<input id="set-boards" type="number" min="1" max="50" step="1" value="${s.ref_boards_max}" aria-label="${t("ref_boards_max")}"><p class="note">${t("ref_boards_max_hint")}</p>`) +
+      card(t("upload_formats"), `<div class="tags" id="set-formats"></div>`,
         t("upload_formats_hint")) +
       card(t("finished_photos"),
         `<div class="fp" id="set-fp"><span>${fp.count} ${t("files")} · ${fmtBytes(fp.bytes)}</span><button class="sm danger" id="fpclear" ${fp.count?"":"disabled"}>${t("clear_finished")}</button></div>`
@@ -644,6 +646,16 @@ function page(m) {
     }
   };
   if (stab == "data") {
+    $("#set-boards").onchange = e => {
+      const v = +e.target.value;
+      if (Number.isInteger(v) && v >= 1 && v <= 50) saveSettings({
+        ref_boards_max: v
+      });
+      else {
+        flash(t("err_invalid_boards"), true);
+        e.target.value = S.settings.ref_boards_max;
+      }
+    };
     tagEditor($("#set-formats"), {
       items: s.upload_formats,
       save: v => saveSettings({
