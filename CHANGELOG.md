@@ -1,4 +1,6 @@
 # Changelog
+## v5.10.1
+- The big "FINISHED" (已完成) on finished cards sits lower, on the line under the chips, so the title, priority and seal no longer cover it, and it has a brighter mint-to-teal colour with a crisp edge and a soft glow.
 ## v5.10.0
 - Reference boards: reference images now sit on a Reference board. Add more with "+ Add a board" in the edit window (3 at most by default; change it in Settings > Data > Reference boards). Click a board's name to rename it ("Reference board 1, 2, 3..." until you do), and drag the handle (or press Alt+Up / Alt+Down in the name) to reorder. Cards and the details show each board's pictures under its name.
 - Custom emoji: the picker offers colour squares, circles and hearts (🟥🟧🟨🟩🟦🟪...). The emoji still goes in front of the title of Google Calendar events.
