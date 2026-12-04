@@ -1,4 +1,6 @@
 # Changelog
+## v5.10.2
+- The big "FINISHED" (已完成) on finished cards is smaller and back to its first look (soft green, no outline or glow), still on the line under the chips.
 ## v5.10.1
 - The big "FINISHED" (已完成) on finished cards sits lower, on the line under the chips, so the title, priority and seal no longer cover it, and it has a brighter mint-to-teal colour with a crisp edge and a soft glow.
 ## v5.10.0

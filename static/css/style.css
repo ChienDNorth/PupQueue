@@ -2548,17 +2548,15 @@ button.emo svg {
   z-index: -1;
   bottom: .45rem;
   right: .4rem;
-  font: italic 900 min(4.6rem, 14cqi)/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  letter-spacing: .08em;
+  font: italic 900 min(3.4rem, 10cqi)/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .06em;
   text-transform: uppercase;
   white-space: nowrap;
-  background: linear-gradient(100deg, #a7f3d0, #34d399 30%, #059669 62%, #0d9488);
+  background: linear-gradient(100deg, #6ee7b7, #10b981 45%, #047857);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  -webkit-text-stroke: 1.5px rgb(5 150 105 / .55); /* a crisp edge around the soft fill */
-  filter: drop-shadow(0 .2rem .5rem rgb(16 185 129 / .3));
-  opacity: .4;
+  opacity: .3;
   pointer-events: none;
   user-select: none
 }
