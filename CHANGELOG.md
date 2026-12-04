@@ -1,4 +1,8 @@
 # Changelog
+## v5.10.3
+- The big "FINISHED" (已完成) on finished cards sits a little higher, so less of it is covered.
+- Edit window: add a reference board with the small + right after the "Reference board" heading.
+- On the Board each reference board gets its own line; on the Queue boards sit a little further apart.
 ## v5.10.2
 - The big "FINISHED" (已完成) on finished cards is smaller and back to its first look (soft green, no outline or glow), still on the line under the chips.
 ## v5.10.1
