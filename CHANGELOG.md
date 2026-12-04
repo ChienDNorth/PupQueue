@@ -1,4 +1,9 @@
 # Changelog
+## v5.10.0
+- Reference boards: reference images now sit on a Reference board. Add more with "+ Add a board" in the edit window (3 at most by default; change it in Settings > Data > Reference boards). Click a board's name to rename it ("Reference board 1, 2, 3..." until you do), and drag the handle (or press Alt+Up / Alt+Down in the name) to reorder. Cards and the details show each board's pictures under its name.
+- Custom emoji: the picker offers colour squares, circles and hearts (🟥🟧🟨🟩🟦🟪...). The emoji still goes in front of the title of Google Calendar events.
+- Finished cards show a big see-through "FINISHED" behind their top right corner, under the green seal, instead of "Finished!" where the due date was.
+- Chinese: 项目, 任务 and 待办 are now called 主题, 单元 and 画布.
 ## v5.9.4
 - Typing Chinese (or another language with an input method) in the search bar shows the results right after the word is picked, instead of only after pressing Backspace.
 ## v5.9.3

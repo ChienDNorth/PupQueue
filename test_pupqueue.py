@@ -296,6 +296,24 @@ def test_photos():
     assert next(t for t in pq.load_tasks() if t["id"] == d["id"])["photos"] == ""
     assert (tmp / c1["photos"]).exists()  # unfinished tasks are untouched
 
+def test_reference_boards():
+    tmp = _sandbox()
+    # each board keeps its own files ("|" between boards), named and moved like one list; an empty board stays
+    b = pq.upsert({"title": "Brd", "photos": _upload(b"1") + "||" + _upload(b"2") + ";" + _upload(b"3"), "boards": ["Client", "", " Mine "]})
+    folder = f"task_records/photos/{pq.IN_PROGRESS_DIR}"
+    assert b["photos"] == f"{folder}/Brd.png||{folder}/Brd_2.png;{folder}/Brd_3.png" and json.loads(b["boards"]) == ["Client", "", "Mine"]
+    assert len(pq.photo_list(b)) == 3
+    b = pq.upsert({"id": b["id"], "photos": b["photos"].split("|", 1)[1]})  # first board removed: its file goes
+    assert not (tmp / folder / "Brd.png").exists() and b["photos"].startswith("|")
+    b = pq.upsert({"id": b["id"], "status": "Completed"})
+    assert b["photos"].count("|") == 1 and pq.clear_finished_photos()["deleted"] == 2
+    assert next(t for t in pq.load_tasks() if t["id"] == b["id"])["photos"] == "|"
+    for bad in ("x", [1], ["a"] * (pq.LIST_MAX + 1)):
+        try:
+            pq.upsert({"id": b["id"], "boards": bad}); assert False
+        except ValueError as e:
+            assert str(e) == "invalid_boards"
+
 def test_photo_urls():
     tmp = _sandbox()
     srv = pq.ThreadingHTTPServer(("127.0.0.1", 0), pq.Handler)
