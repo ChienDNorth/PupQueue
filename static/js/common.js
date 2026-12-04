@@ -1648,7 +1648,7 @@ const tlText = v => !v ? "" : new Date(v + (v.length == 7 ? "-01" : "") + "T00:0
   month: "short",
   day: "numeric"
 });
-const tlKey = x => x.timeline.slice(0, 7) || "none"; // what the month filter matches
+const tlKey = (x, by = "timeline") => (x[by] || "").slice(0, 7) || "none"; // what the month filter matches: the timeline or the due date
 const CAL =
   `<svg class="tli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
 const tlShow = v => v ? `<span class="tlv">${CAL}${esc(tlText(v))}</span>` : "";

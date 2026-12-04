@@ -1,4 +1,8 @@
 # Changelog
+## v5.11.1
+- Queue: the Time filter sits right after Priority, and is called 排期与死线 in Chinese.
+- When Time is set to the due date (截止), the quick picks (this month, next month, next 3 months), the month counts and the month filter all use the due date; the last quick pick reads "No due date" (无截止日期).
+- Chinese hint: Ctrl+click also picks single months.
 ## v5.11.0
 - Queue: the Timeline filter is now called Time (时间) and sits with the other filters instead of under Advanced filters.
 - Time can sort by the timeline (排期) or by the due date (截止): pick one at the top of its menu, then soonest or latest first. Items without one go last. The month picks still filter by timeline.

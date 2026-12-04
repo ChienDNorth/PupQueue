@@ -27,7 +27,7 @@ function page(m) {
     if (F.type.length && !F.type.includes(x.type)) return false;
     return inR(x.estimate_min, F.est);
   }), // every filter but the timeline months: the Timeline menu counts from it
-  list = base.filter(x => !F.tl.length || F.tl.includes(tlKey(x)));
+  list = base.filter(x => !F.tl.length || F.tl.includes(tlKey(x, F.tlBy == "due" ? "due" : "timeline")));
   const cmp = F.estSort ? (a, b) => {
       const x = est(a),
         y = est(b);
@@ -51,9 +51,9 @@ function page(m) {
   m.innerHTML =
     `<div class="qlay">${side?`<aside class="side">${tree()}</aside>`:""}<div class="wrap">${searchBox()}<div class="toolbar"><button class="ib" id="side" aria-expanded="${side}" title="${esc(kt("side_toggle"))}" aria-label="${esc(kt("side_toggle"))}">${MENU}</button><b>${t("filters")}</b>${tip(kt("info_queue"))}
   ${sl("fp",[["all",t("priority")+": "+t("all")],...P.map(p=>["eq:"+p,t("only")+" "+t(p)]),["sort:desc",t("prio_high_low")],["sort:asc",t("prio_low_high")]],F.prio)}
+  <button id="ftl" class="tlb ${F.tl.length||F.tlSort?"on":""}" aria-haspopup="true">${CAL}${t("time_filter")}${F.tl.length?` (${F.tl.length})`:""}${F.tlSort?` · ${t(F.tlBy=="due"?"due_short":"timeline")}${{asc:" ↑",desc:" ↓"}[F.tlSort]}`:""} ▾</button>
   ${msel("ft",t("type"),F.type)}
   ${msel("fd",t("part_paid"),F.paid)}
-  <button id="ftl" class="tlb ${F.tl.length||F.tlSort?"on":""}" aria-haspopup="true">${CAL}${t("time_filter")}${F.tl.length?` (${F.tl.length})`:""}${F.tlSort?` · ${t(F.tlBy=="due"?"due_short":"timeline")}${{asc:" ↑",desc:" ↓"}[F.tlSort]}`:""} ▾</button>
   <button id="fadv" class="${advOn?"on":""}" aria-expanded="${F.adv}">${PLUS}${t("adv_filters")}</button>
   <span class="sp"></span><span class="count">${list.length} ${t("tasks_word")}</span>
   ${F.adv?`<div class="adv"><button id="fpr" class="${F.price?"on":""}">${t("price_range")}${rng(F.price,String)} ▾</button>
@@ -80,7 +80,7 @@ function page(m) {
     F.adv = !F.adv;
     render();
   };
-  $("#ftl").onclick = e => tlMenu(e.currentTarget, ms => base.filter(x => !ms.length || ms.includes(tlKey(x))).length, (ms, so, by) => {
+  $("#ftl").onclick = e => tlMenu(e.currentTarget, (ms, by) => base.filter(x => !ms.length || ms.includes(tlKey(x, by))).length, (ms, so, by) => {
     F.tl = ms;
     F.tlSort = so;
     F.tlBy = by;
@@ -139,13 +139,13 @@ function tlMenu(anchor, count, apply) {
   const same = l => l.length == pick.size && l.every(v => pick.has(v)),
     html = () => `<div class="tlpop"><div class="seg" role="radiogroup" aria-label="${t("tl_sort_by")}">${[["timeline", t("timeline")], ["due", t("due_short")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${by == v}" data-tb="${v}">${l}</button>`).join("")}</div>
     <div class="seg" role="radiogroup" aria-label="${t("tl_sort")}">${[["", t("sort_none")], ["asc", t("tl_soon_first")], ["desc", t("tl_late_first")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${sort == v}" data-ts="${v}">${l}</button>`).join("")}</div>
-    <div class="tlq">${quick.map(([k, v]) => `<button type="button" aria-pressed="${same(v)}" data-tq="${v}">${t(k)}<small>${count(v)}</small></button>`).join("")}</div>
+    <div class="tlq">${quick.map(([k, v]) => `<button type="button" aria-pressed="${same(v)}" data-tq="${v}">${t(k == "tl_none" && by == "due" ? "tl_none_due" : k)}<small>${count(v, by)}</small></button>`).join("")}</div>
     <div class="tly"><button type="button" data-ty="-1" aria-label="${t("prev_year")}">‹</button><b>${year}</b><button type="button" data-ty="1" aria-label="${t("next_year")}">›</button></div>
     <div class="tlg">${[...Array(12)].map((_, i) => {
-      const v = ym(year, i), c = count([v]);
+      const v = ym(year, i), c = count([v], by);
       return `<button type="button" class="${v == cur ? "now" : ""} ${c ? "" : "zero"}" aria-pressed="${pick.has(v)}" data-tm="${v}" aria-label="${mon(i, "long")} ${year}: ${c} ${t("tasks_word")}">${mon(i, "short")}<small>${c || ""}</small></button>`;
     }).join("")}</div><p class="tlhint">${t("tl_hint")}</p>
-    <div class="racts"><button type="button" data-tc>${t("clear")}</button><button type="button" class="primary" data-ta>${t("tl_show").replace("{n}", count([...pick]))}</button></div></div>`;
+    <div class="racts"><button type="button" data-tc>${t("clear")}</button><button type="button" class="primary" data-ta>${t("tl_show").replace("{n}", count([...pick], by))}</button></div></div>`;
   popMenu(anchor, html(), e => {
     const b = e.target.closest("button[data-tb],button[data-ts],button[data-tq],button[data-ty],button[data-tm],button[data-ta],button[data-tc]");
     if (!b) return;
