@@ -37,14 +37,15 @@ function page(m) {
     :
     F.prio == "sort:asc" ? (a, b) => pr(b.priority) - pr(a.priority) || (a
       .due || "~").localeCompare(b.due || "~") : byPrio;
-  list.sort(pinFirst(F.tlSort ? (a, b) => !a.timeline - !b.timeline || (F.tlSort == "asc" ? 1 : -1) * a.timeline
-    .localeCompare(b.timeline) || cmp(a, b) : cmp)); // no timeline: last
+  const tk = F.tlBy == "due" ? "due" : "timeline"; // the Time filter sorts by the timeline (default) or the due date
+  list.sort(pinFirst(F.tlSort ? (a, b) => !a[tk] - !b[tk] || (F.tlSort == "asc" ? 1 : -1) * a[tk]
+    .localeCompare(b[tk]) || cmp(a, b) : cmp)); // none set: last
   const pmax = Math.ceil(Math.max(0, ...T.map(x => parseFloat(x.price)).filter(
     isFinite))) || 100;
   const emax = Math.ceil(Math.max(0, ...T.filter(x => x.estimate_min !== "")
     .map(x => +x.estimate_min)) / 5) * 5 || 480;
   const rng = (r, f) => r ? `: ${f(r[0])}–${r[1]===Infinity?"∞":f(r[1])}` : "";
-  const advOn = F.price || F.est || F.estSort || F.tl.length || F.tlSort || F.snoozed || F
+  const advOn = F.price || F.est || F.estSort || F.snoozed || F
   .done; // highlight the button so hidden filters aren't forgotten
   const side = localStorage.side == "1";
   m.innerHTML =
@@ -52,10 +53,10 @@ function page(m) {
   ${sl("fp",[["all",t("priority")+": "+t("all")],...P.map(p=>["eq:"+p,t("only")+" "+t(p)]),["sort:desc",t("prio_high_low")],["sort:asc",t("prio_low_high")]],F.prio)}
   ${msel("ft",t("type"),F.type)}
   ${msel("fd",t("part_paid"),F.paid)}
+  <button id="ftl" class="tlb ${F.tl.length||F.tlSort?"on":""}" aria-haspopup="true">${CAL}${t("time_filter")}${F.tl.length?` (${F.tl.length})`:""}${F.tlSort?` · ${t(F.tlBy=="due"?"due_short":"timeline")}${{asc:" ↑",desc:" ↓"}[F.tlSort]}`:""} ▾</button>
   <button id="fadv" class="${advOn?"on":""}" aria-expanded="${F.adv}">${PLUS}${t("adv_filters")}</button>
   <span class="sp"></span><span class="count">${list.length} ${t("tasks_word")}</span>
-  ${F.adv?`<div class="adv"><button id="ftl" class="tlb ${F.tl.length||F.tlSort?"on":""}" aria-haspopup="true">${CAL}${t("timeline")}${F.tl.length?` (${F.tl.length})`:""}${{asc:" ↑",desc:" ↓"}[F.tlSort]||""} ▾</button>
-  <button id="fpr" class="${F.price?"on":""}">${t("price_range")}${rng(F.price,String)} ▾</button>
+  ${F.adv?`<div class="adv"><button id="fpr" class="${F.price?"on":""}">${t("price_range")}${rng(F.price,String)} ▾</button>
   <button id="fes" class="${F.est||F.estSort?"on":""}">${t("est_range")}${rng(F.est,fmtDur)}${{asc:" ↑",desc:" ↓"}[F.estSort]||""} ▾</button>
   <label><input type="checkbox" id="fs" ${F.snoozed?"checked":""}> ${t("show_snoozed")}</label>
   <label><input type="checkbox" id="fc" ${F.done?"checked":""}> ${t("show_finished")}</label></div>`:""}</div>
@@ -79,14 +80,15 @@ function page(m) {
     F.adv = !F.adv;
     render();
   };
+  $("#ftl").onclick = e => tlMenu(e.currentTarget, ms => base.filter(x => !ms.length || ms.includes(tlKey(x))).length, (ms, so, by) => {
+    F.tl = ms;
+    F.tlSort = so;
+    F.tlBy = by;
+    render();
+  });
   if (!F.adv) return;
   bind("fs", "snoozed", e => e.checked);
   bind("fc", "done", e => e.checked);
-  $("#ftl").onclick = e => tlMenu(e.currentTarget, ms => base.filter(x => !ms.length || ms.includes(tlKey(x))).length, (ms, so) => {
-    F.tl = ms;
-    F.tlSort = so;
-    render();
-  });
   $("#fpr").onclick = e => rangeMenu(e.currentTarget, {
     max: pmax,
     step: 1,
@@ -115,7 +117,7 @@ function page(m) {
   });
 }
 
-// the Timeline filter: sort, quick picks and a month grid with how many items each month has. Several months can be ticked;
+// the Time filter: sort by the timeline or the due date, then quick picks and a month grid with how many items each month has. Several months can be ticked;
 // Shift+click ticks every month from the last one clicked. Nothing changes until Apply, which says how many items will show
 function tlMenu(anchor, count, apply) {
   const now = new Date(),
@@ -131,10 +133,12 @@ function tlMenu(anchor, count, apply) {
     quick = [["tl_this", [soon(0)]], ["tl_next", [soon(1)]], ["tl_next3", [soon(0), soon(1), soon(2)]], ["tl_none", ["none"]]];
   let pick = new Set(F.tl),
     sort = F.tlSort,
+    by = F.tlBy == "due" ? "due" : "timeline",
     last = null,
     year = +[...pick].filter(v => v != "none").sort()[0]?.slice(0, 4) || now.getFullYear();
   const same = l => l.length == pick.size && l.every(v => pick.has(v)),
-    html = () => `<div class="tlpop"><div class="seg" role="radiogroup" aria-label="${t("tl_sort")}">${[["", t("sort_none")], ["asc", t("tl_soon_first")], ["desc", t("tl_late_first")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${sort == v}" data-ts="${v}">${l}</button>`).join("")}</div>
+    html = () => `<div class="tlpop"><div class="seg" role="radiogroup" aria-label="${t("tl_sort_by")}">${[["timeline", t("timeline")], ["due", t("due_short")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${by == v}" data-tb="${v}">${l}</button>`).join("")}</div>
+    <div class="seg" role="radiogroup" aria-label="${t("tl_sort")}">${[["", t("sort_none")], ["asc", t("tl_soon_first")], ["desc", t("tl_late_first")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${sort == v}" data-ts="${v}">${l}</button>`).join("")}</div>
     <div class="tlq">${quick.map(([k, v]) => `<button type="button" aria-pressed="${same(v)}" data-tq="${v}">${t(k)}<small>${count(v)}</small></button>`).join("")}</div>
     <div class="tly"><button type="button" data-ty="-1" aria-label="${t("prev_year")}">‹</button><b>${year}</b><button type="button" data-ty="1" aria-label="${t("next_year")}">›</button></div>
     <div class="tlg">${[...Array(12)].map((_, i) => {
@@ -143,13 +147,17 @@ function tlMenu(anchor, count, apply) {
     }).join("")}</div><p class="tlhint">${t("tl_hint")}</p>
     <div class="racts"><button type="button" data-tc>${t("clear")}</button><button type="button" class="primary" data-ta>${t("tl_show").replace("{n}", count([...pick]))}</button></div></div>`;
   popMenu(anchor, html(), e => {
-    const b = e.target.closest("button[data-ts],button[data-tq],button[data-ty],button[data-tm],button[data-ta],button[data-tc]");
+    const b = e.target.closest("button[data-tb],button[data-ts],button[data-tq],button[data-ty],button[data-tm],button[data-ta],button[data-tc]");
     if (!b) return;
     const d = b.dataset,
       [k, v] = Object.entries(d)[0];
     if (k == "ta" || k == "tc") {
       closeMenu();
-      return k == "ta" ? apply([...pick], sort) : apply([], "");
+      return k == "ta" ? apply([...pick], sort, by) : apply([], "", by);
+    }
+    if (k == "tb") {
+      by = v;
+      if (!sort) sort = "asc"; // picking what to sort by means sorting
     }
     if (k == "ts") sort = v;
     if (k == "ty") year += +v;

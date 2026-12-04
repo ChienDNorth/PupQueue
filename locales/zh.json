@@ -248,7 +248,7 @@
   "tl_day": "日",
   "err_invalid_timeline": "请为排期选择有效的月份或日期。",
   "info_timeline": "打算什么时候做。选到月份就够了，想要知道具体哪天也可以选日期。",
-  "tl_sort": "排序",
+  "time_filter": "时间", "tl_sort_by": "排序依据", "tl_sort": "排序",
   "tl_soon_first": "最近的在前",
   "tl_late_first": "最远的在前",
   "tl_this": "本月",

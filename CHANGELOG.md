@@ -1,4 +1,7 @@
 # Changelog
+## v5.11.0
+- Queue: the Timeline filter is now called Time (时间) and sits with the other filters instead of under Advanced filters.
+- Time can sort by the timeline (排期) or by the due date (截止): pick one at the top of its menu, then soonest or latest first. Items without one go last. The month picks still filter by timeline.
 ## v5.10.3
 - The big "FINISHED" (已完成) on finished cards sits a little higher, so less of it is covered.
 - Edit window: add a reference board with the small + right after the "Reference board" heading.

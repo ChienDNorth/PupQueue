@@ -247,7 +247,7 @@
   "tl_day": "Day",
   "err_invalid_timeline": "Pick a valid month or date for the timeline.",
   "info_timeline": "When you plan to work on it. A month is enough; pick a day too if you know it.",
-  "tl_sort": "Sort",
+  "time_filter": "Time", "tl_sort_by": "Sort by", "tl_sort": "Sort",
   "tl_soon_first": "Soonest first",
   "tl_late_first": "Latest first",
   "tl_this": "This month",
