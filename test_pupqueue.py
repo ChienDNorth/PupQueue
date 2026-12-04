@@ -629,6 +629,15 @@ def test_google_calendar_jobs_and_config():
     assert [(j[0], j[2]) for j in pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")] == [(rid, "ev1")]
     pq.upsert({"id": t["id"], "type": "Commission"})  # the drawing type leads the title
     assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")[0][3]["summary"] == "🎨 Commission - Paint"
+    # the title matches the page (socials, price, paid) and the note carries the client's contacts
+    pq.upsert({"id": t["id"], "price": "35.65", "currency": "USD", "paid": "1", "payment_method": "Vgen", "client_name": "Mini",
+               "client_email": "mini@example.com", "client_socials": json.dumps([{"net": "Vgen", "handle": "Minithemarten"}])})
+    b = pq.gcal_jobs(pq.load_records(), pq.load_tasks(), {**words, "yes": "Paid"}, "primary")[0][3]
+    assert b["summary"] == "🎨 Commission - Vgen - Paint - 35.65USD - Paid", b["summary"]
+    for line in ("price: 35.65 USD · Paid (Vgen)", "client_name: Mini", "client_email: mini@example.com", "Vgen: Minithemarten"):
+        assert line in b["description"].split("\n"), (line, b["description"])
+    assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary", {**pq.DEFAULT_SETTINGS, "title_order": ["title", "type"]})[0][3]["summary"] == "🎨 Paint - Commission"
+    pq.upsert({"id": t["id"], "price": "", "paid": "", "client_name": "", "client_email": "", "client_socials": "[]"})
     # settings: the secret is kept when left blank and never shown; another calendar moves the events
     pq.google_config({"client_id": "cid", "client_secret": "S3CRET", "calendar_id": ""})
     pq.google_config({"client_id": "cid", "client_secret": "", "calendar_id": "x@group.calendar.google.com"})
