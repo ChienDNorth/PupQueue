@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.12.0", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.12.1", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -72,7 +72,9 @@ ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
 RUNNABLE = {"exe", "com", "bat", "cmd", "msi", "scr", "pif", "cpl", "msc", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "ps1",
             "lnk", "url", "reg", "jar", "app", "sh", "command", "py", "pyw", "pyz", "pyc", "chm", "msix", "msixbundle", "appx", "appxbundle",
-            "appinstaller", "application", "msp", "mst", "diagcab", "xll", "wsc", "sct", "scf", "ws", "psm1"}  # opening these runs a program: a client's file is never launched from a click
+            "appinstaller", "application", "msp", "mst", "diagcab", "xll", "wsc", "sct", "scf", "ws", "psm1",
+            "iso", "img", "vhd", "vhdx", "appref-ms", "settingcontent-ms", "website", "library-ms", "search-ms", "searchconnector-ms",
+            "xbap", "docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}  # opening these runs a program: a client's file is never launched from a click
 INLINE_TYPES = {"application/pdf", "text/plain"}  # besides images, audio and video: files the browser may show itself
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
@@ -1074,6 +1076,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path in ("/api/ping", "/api/bye"):  # page heartbeat: touches no data, so no lock and no calendar sync
+            if not self._trusted():  # another site could keep the server running after its pages close
+                return self._send(403, {"error": "forbidden"})
             tab = self._body().decode(errors="replace")
             if re.fullmatch(r"[0-9a-z]{1,16}", tab):
                 TABS.pop("_start", None)

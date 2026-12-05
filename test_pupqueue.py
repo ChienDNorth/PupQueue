@@ -82,6 +82,8 @@ def test_storage_and_api():
         assert call("POST", "/api/photos/open", {"path": bat})["error"] == "runnable_file"
         pyw = call("POST", "/api/upload", b"x", {"X-Filename": "ref.pyw"})["path"]  # runs silently wherever Python is installed
         assert call("POST", "/api/photos/open", {"path": pyw})["error"] == "runnable_file"
+        iso = call("POST", "/api/upload", b"x", {"X-Filename": "brief.iso"})["path"]  # opening mounts it, and its files can run
+        assert call("POST", "/api/photos/open", {"path": iso})["error"] == "runnable_file"
         assert call("POST", "/api/photos/open", {"path": "task_records/active.csv"})["error"] == "not_found"
         assert call("POST", "/api/photos/open", {"path": "task_records/photos/../../pupqueue.py"})["error"] == "not_found"
         assert call("POST", "/api/photos/open", [pdf])["status"] == 400 and len(opened) == 1
@@ -795,6 +797,11 @@ def test_server_stops_when_pages_close():
         assert "../bad id" not in pq.TABS
         post("/api/bye", "abc123")
         assert "abc123" not in pq.TABS
+        try:  # another website can't keep the server alive
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_port}/api/ping", b"evil1", {"Origin": "http://evil.com"}, method="POST"))
+            assert False, "foreign ping accepted"
+        except urllib.error.HTTPError as e:
+            assert e.code == 403 and "evil1" not in pq.TABS
         # the watcher keeps the server while a page is open, and stops it once none is left
         pq.EMPTY_GRACE_S = 1
         pq.TABS.clear(); pq.TABS["p1"] = pq.time.time()

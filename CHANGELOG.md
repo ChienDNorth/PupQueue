@@ -1,4 +1,7 @@
 # Changelog
+## v5.12.1
+- Safer: other websites can no longer keep the PupQueue server running after its pages are closed.
+- Safer: "Open" refuses more kinds of files that can run code when opened, such as disk images (.iso, .img, .vhd) and Office files with macros (.docm, .xlsm, .pptm).
 ## v5.12.0
 - Google Calendar: logged and planned work is titled exactly as in PupQueue (for example "Commission - Vgen - Title - 35.65USD - Paid", following the title order setting), and the Calendar page shows the same title. Renaming an item updates its events right away.
 - The event note now also lists the price and payment state, the client's name, email and social media accounts.
