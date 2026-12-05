@@ -82,6 +82,8 @@ def test_storage_and_api():
         assert call("POST", "/api/photos/open", {"path": bat})["error"] == "runnable_file"
         pyw = call("POST", "/api/upload", b"x", {"X-Filename": "ref.pyw"})["path"]  # runs silently wherever Python is installed
         assert call("POST", "/api/photos/open", {"path": pyw})["error"] == "runnable_file"
+        iso = call("POST", "/api/upload", b"x", {"X-Filename": "brief.iso"})["path"]  # opening mounts it, and its files can run
+        assert call("POST", "/api/photos/open", {"path": iso})["error"] == "runnable_file"
         assert call("POST", "/api/photos/open", {"path": "task_records/active.csv"})["error"] == "not_found"
         assert call("POST", "/api/photos/open", {"path": "task_records/photos/../../pupqueue.py"})["error"] == "not_found"
         assert call("POST", "/api/photos/open", [pdf])["status"] == 400 and len(opened) == 1
@@ -629,6 +631,15 @@ def test_google_calendar_jobs_and_config():
     assert [(j[0], j[2]) for j in pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")] == [(rid, "ev1")]
     pq.upsert({"id": t["id"], "type": "Commission"})  # the drawing type leads the title
     assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary")[0][3]["summary"] == "🎨 Commission - Paint"
+    # the title matches the page (socials, price, paid) and the note carries the client's contacts
+    pq.upsert({"id": t["id"], "price": "35.65", "currency": "USD", "paid": "1", "payment_method": "Vgen", "client_name": "Mini",
+               "client_email": "mini@example.com", "client_socials": json.dumps([{"net": "Vgen", "handle": "Minithemarten"}])})
+    b = pq.gcal_jobs(pq.load_records(), pq.load_tasks(), {**words, "yes": "Paid"}, "primary")[0][3]
+    assert b["summary"] == "🎨 Commission - Vgen - Paint - 35.65USD - Paid", b["summary"]
+    for line in ("price: 35.65 USD · Paid (Vgen)", "client_name: Mini", "client_email: mini@example.com", "Vgen: Minithemarten"):
+        assert line in b["description"].split("\n"), (line, b["description"])
+    assert pq.gcal_jobs(pq.load_records(), pq.load_tasks(), words, "primary", {**pq.DEFAULT_SETTINGS, "title_order": ["title", "type"]})[0][3]["summary"] == "🎨 Paint - Commission"
+    pq.upsert({"id": t["id"], "price": "", "paid": "", "client_name": "", "client_email": "", "client_socials": "[]"})
     # settings: the secret is kept when left blank and never shown; another calendar moves the events
     pq.google_config({"client_id": "cid", "client_secret": "S3CRET", "calendar_id": ""})
     pq.google_config({"client_id": "cid", "client_secret": "", "calendar_id": "x@group.calendar.google.com"})
@@ -786,6 +797,11 @@ def test_server_stops_when_pages_close():
         assert "../bad id" not in pq.TABS
         post("/api/bye", "abc123")
         assert "abc123" not in pq.TABS
+        try:  # another website can't keep the server alive
+            urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_port}/api/ping", b"evil1", {"Origin": "http://evil.com"}, method="POST"))
+            assert False, "foreign ping accepted"
+        except urllib.error.HTTPError as e:
+            assert e.code == 403 and "evil1" not in pq.TABS
         # the watcher keeps the server while a page is open, and stops it once none is left
         pq.EMPTY_GRACE_S = 1
         pq.TABS.clear(); pq.TABS["p1"] = pq.time.time()

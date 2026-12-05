@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-VERSION, AUTHOR, YEAR = "5.10.3", "北原啸ChienDNorth", 2026
+VERSION, AUTHOR, YEAR = "5.12.1", "北原啸ChienDNorth", 2026
 ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent  # user data sits next to the exe
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # static/ and locales/ are unpacked here when run as an exe
 RECORDS = ROOT / "task_records"
@@ -72,7 +72,9 @@ ICON_MAX, LIST_MAX = 20_000, 50  # characters per icon, items per list
 PHOTO_MAX = 50_000_000  # bytes per uploaded photo
 RUNNABLE = {"exe", "com", "bat", "cmd", "msi", "scr", "pif", "cpl", "msc", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "ps1",
             "lnk", "url", "reg", "jar", "app", "sh", "command", "py", "pyw", "pyz", "pyc", "chm", "msix", "msixbundle", "appx", "appxbundle",
-            "appinstaller", "application", "msp", "mst", "diagcab", "xll", "wsc", "sct", "scf", "ws", "psm1"}  # opening these runs a program: a client's file is never launched from a click
+            "appinstaller", "application", "msp", "mst", "diagcab", "xll", "wsc", "sct", "scf", "ws", "psm1",
+            "iso", "img", "vhd", "vhdx", "appref-ms", "settingcontent-ms", "website", "library-ms", "search-ms", "searchconnector-ms",
+            "xbap", "docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "ppsm", "sldm"}  # opening these runs a program: a client's file is never launched from a click
 INLINE_TYPES = {"application/pdf", "text/plain"}  # besides images, audio and video: files the browser may show itself
 ICON_RE = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
 SETTINGS_FILE_MAX = LIST_MAX * ICON_MAX + 100_000  # room for an icon on every payment method
@@ -786,7 +788,31 @@ def aware(s):
     return datetime.fromisoformat(s).astimezone().isoformat()  # Google needs the offset; astimezone() picks the local one for that date (DST)
 
 
-def gcal_jobs(recs, tasks, words, cal):
+def pay_state(t):
+    """Like payState in common.js: any amount below the price is a part payment; no amount noted counts as fully paid."""
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+    a, p = num(t["paid_amount"]), num(t["price"])
+    return "no" if not t["paid"] or a == 0 else "partial" if a is not None and p is not None and a < p else "yes"
+
+
+def full_title(t, words, s):
+    """The title as the pages show it (fullTitle in common.js), so the Google event reads the same."""
+    try:
+        socials = [x for x in json.loads(t["client_socials"] or "[]") if isinstance(x, dict)]
+    except ValueError:
+        socials = []
+    pay = pay_state(t)
+    parts = {"type": t["type"], "social": "/".join(dict.fromkeys(str(x.get("net", "")) for x in socials if x.get("net"))), "title": t["title"],
+             "price": t["price"] and t["price"] + (t["currency"] or s["currency"] or words.get("default_currency") or "USD"),
+             "paid": pay != "no" and words.get(pay, pay)}
+    return " - ".join(parts[k] for k in s["title_order"] if parts.get(k)), socials
+
+
+def gcal_jobs(recs, tasks, words, cal, s=DEFAULT_SETTINGS):
     """Records Google doesn't have as they are now: (record id, calendar, event id or "", event body, hash). The running stopwatch waits until it stops."""
     by, jobs = {t["id"]: t for t in tasks}, []
     for r in recs:
@@ -800,8 +826,15 @@ def gcal_jobs(recs, tasks, words, cal):
         w = lambda k: words.get(k, k)
         info = [" · ".join(x for x in (w(f"kind_{t['kind']}"), w(t["status"]), t["priority"] and f"{w('priority')}: {w(t['priority'])}",
                                        t["due"] and f"{w('due_short')}: {t['due'][:16].replace('T', ' ')}") if x)]
-        info += [f"{w(k)}: {t[k]}" for k in ("type", "client_name", "notes") if t[k]]
-        body = {"summary": f"{t['emoji']} {' - '.join(x for x in (t['type'], t['title']) if x)}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
+        title, socials = full_title(t, words, s)
+        if t["price"] or t["paid"]:
+            pay = pay_state(t)
+            info.append(" · ".join(x for x in (t["price"] and f"{w('price')}: {t['price']} {t['currency'] or s['currency'] or w('default_currency')}",
+                                               w(pay) + (f" ({t['payment_method']})" if pay != "no" and t["payment_method"] else "")) if x))
+        info += [f"{w(k)}: {t[k]}" for k in ("client_name", "client_email") if t[k]]
+        info += [f"{x.get('net', '')}: {x.get('handle', '')}" for x in socials if x.get("handle")]
+        info += [f"{w(k)}: {t[k]}" for k in ("type", "notes") if t[k]]
+        body = {"summary": f"{t['emoji']} {title}".strip(), "status": "confirmed",  # confirmed: brings back an event deleted in Google
                 "description": "\n".join(x for x in (words["gcal_planned" if r["plan"] else "gcal_spent"], " › ".join(path), r["note"]) if x) + "\n\n" + "\n".join(info),
                 "start": {"dateTime": aware(r["start"])}, "end": {"dateTime": aware(r["end"])},
                 "extendedProperties": {"private": {"pupqueue": r["id"]}}}
@@ -858,7 +891,7 @@ def google_sync():
         words = json.loads((BUNDLE / "locales" / f"{s['language']}.json").read_text(encoding="utf-8"))
         if s["agile"]:
             words.update({f"kind_{k}": words[f"kind_{k}_agile"] for k in PARENT_KIND})
-        jobs, trash = gcal_jobs(load_records(), load_tasks(), words, g.get("calendar_id") or "primary"), g.get("trash", [])
+        jobs, trash = gcal_jobs(load_records(), load_tasks(), words, g.get("calendar_id") or "primary", s), g.get("trash", [])
     if not jobs and not trash:
         return
     done, gone, err, detail = {}, [], "", ""
@@ -1043,6 +1076,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path in ("/api/ping", "/api/bye"):  # page heartbeat: touches no data, so no lock and no calendar sync
+            if not self._trusted():  # another site could keep the server running after its pages close
+                return self._send(403, {"error": "forbidden"})
             tab = self._body().decode(errors="replace")
             if re.fullmatch(r"[0-9a-z]{1,16}", tab):
                 TABS.pop("_start", None)

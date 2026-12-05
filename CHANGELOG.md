@@ -1,4 +1,17 @@
 # Changelog
+## v5.12.1
+- Safer: other websites can no longer keep the PupQueue server running after its pages are closed.
+- Safer: "Open" refuses more kinds of files that can run code when opened, such as disk images (.iso, .img, .vhd) and Office files with macros (.docm, .xlsm, .pptm).
+## v5.12.0
+- Google Calendar: logged and planned work is titled exactly as in PupQueue (for example "Commission - Vgen - Title - 35.65USD - Paid", following the title order setting), and the Calendar page shows the same title. Renaming an item updates its events right away.
+- The event note now also lists the price and payment state, the client's name, email and social media accounts.
+## v5.11.1
+- Queue: the Time filter sits right after Priority, and is called 排期与死线 in Chinese.
+- When Time is set to the due date (截止), the quick picks (this month, next month, next 3 months), the month counts and the month filter all use the due date; the last quick pick reads "No due date" (无截止日期).
+- Chinese hint: Ctrl+click also picks single months.
+## v5.11.0
+- Queue: the Timeline filter is now called Time (时间) and sits with the other filters instead of under Advanced filters.
+- Time can sort by the timeline (排期) or by the due date (截止): pick one at the top of its menu, then soonest or latest first. Items without one go last. The month picks still filter by timeline.
 ## v5.10.3
 - The big "FINISHED" (已完成) on finished cards sits a little higher, so less of it is covered.
 - Edit window: add a reference board with the small + right after the "Reference board" heading.
